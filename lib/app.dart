@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+
+import 'models/user_role.dart';
+import 'screens/home_shell.dart';
+import 'screens/login_screen.dart';
+import 'services/auth_service.dart';
+import 'theme/app_theme.dart';
+
+class CampusActivitiesApp extends StatefulWidget {
+  const CampusActivitiesApp({super.key, this.authService});
+
+  final AuthService? authService;
+
+  @override
+  State<CampusActivitiesApp> createState() => _CampusActivitiesAppState();
+}
+
+class _CampusActivitiesAppState extends State<CampusActivitiesApp> {
+  late final AuthService _authService;
+  late final bool _ownsAuthService;
+  AuthSession? _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsAuthService = widget.authService == null;
+    _authService = widget.authService ?? ApiAuthService();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsAuthService) _authService.close();
+    super.dispose();
+  }
+
+  Future<void> _signOut() async {
+    final session = _session;
+    if (session == null) return;
+    try {
+      await _authService.signOut(session);
+    } finally {
+      if (mounted) setState(() => _session = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Campus Activities',
+      theme: buildCampusTheme(),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
+        child: _session == null
+            ? LoginScreen(
+                key: const ValueKey('login'),
+                authService: _authService,
+                onSignedIn: (session) => setState(() => _session = session),
+              )
+            : HomeShell(
+                key: ValueKey(_session!.userId),
+                session: _session!,
+                onSignOut: _signOut,
+              ),
+      ),
+    );
+  }
+}
