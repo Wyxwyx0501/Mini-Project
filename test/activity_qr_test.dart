@@ -28,6 +28,15 @@ Future<void> showActivity(
 }
 
 void main() {
+  test('QR link points to the correct activity', () {
+    final uri = activityDetailUri(
+      'activity-1',
+      baseUri: Uri.parse('https://example.org/'),
+    );
+
+    expect(uri.scheme, 'https');
+    expect(uri.queryParameters['activityId'], 'activity-1');
+  });
   testWidgets('approved activity shows its QR code', (tester) async {
     await showActivity(tester, ActivityReviewStatus.approved);
 

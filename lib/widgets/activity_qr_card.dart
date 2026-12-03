@@ -1,9 +1,14 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../theme/app_theme.dart';
+
+Uri activityDetailUri(String activityId, {Uri? baseUri}) {
+  return (baseUri ?? Uri.base).replace(
+    queryParameters: {'activityId': activityId},
+    fragment: '',
+  );
+}
 
 class ActivityQrCard extends StatelessWidget {
   const ActivityQrCard({super.key, required this.activityId});
@@ -12,11 +17,7 @@ class ActivityQrCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final qrContent = jsonEncode({
-      'type': 'CAMPUS_ACTIVITY',
-      'version': 1,
-      'activityId': activityId,
-    });
+    final qrContent = activityDetailUri(activityId).toString();
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -44,7 +45,7 @@ class ActivityQrCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const Text(
-            'This code identifies the activity. Scanning it does not register a participant.',
+            'Scan to open this activity page. Confirm registration on the page.',
             style: TextStyle(color: AppColors.muted),
           ),
         ],
