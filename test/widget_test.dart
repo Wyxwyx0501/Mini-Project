@@ -179,4 +179,53 @@ void main() {
     expect(find.text('Pending (2)'), findsOneWidget);
     expect(find.text('Reviewed (2)'), findsOneWidget);
   });
+
+  testWidgets('administrator can manage accounts in mock preview mode', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          session: const AuthSession(
+            userId: 'admin-001',
+            username: 'administrator',
+            role: UserRole.administrator,
+          ),
+          onSignOut: () async {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Account management'), findsOneWidget);
+    expect(find.text('Total accounts'), findsOneWidget);
+    expect(find.text('System Administrator'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('create-account-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('admin-username-field')),
+      'new.student',
+    );
+    await tester.enterText(
+      find.byKey(const Key('admin-display-name-field')),
+      'New Student',
+    );
+    await tester.enterText(
+      find.byKey(const Key('admin-password-field')),
+      'temporary123',
+    );
+    await tester.enterText(
+      find.byKey(const Key('admin-student-id-field')),
+      '2026001099',
+    );
+    await tester.tap(find.byKey(const Key('save-account-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Student'), findsOneWidget);
+    expect(find.text('@new.student'), findsOneWidget);
+  });
 }

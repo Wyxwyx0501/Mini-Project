@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'config/api_config.dart';
+import 'data/mock_data.dart';
 import 'models/user_role.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
@@ -24,7 +26,9 @@ class _CampusActivitiesAppState extends State<CampusActivitiesApp> {
   void initState() {
     super.initState();
     _ownsAuthService = widget.authService == null;
-    _authService = widget.authService ?? ApiAuthService();
+    _authService =
+        widget.authService ??
+        (ApiConfig.useMockApi ? MockAuthService() : ApiAuthService());
   }
 
   @override
@@ -61,6 +65,7 @@ class _CampusActivitiesAppState extends State<CampusActivitiesApp> {
                 key: ValueKey(_session!.userId),
                 session: _session!,
                 onSignOut: _signOut,
+                useRealAdminApi: !ApiConfig.useMockApi,
               ),
       ),
     );

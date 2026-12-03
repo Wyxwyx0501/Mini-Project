@@ -8,16 +8,23 @@ import '../models/user_role.dart';
 import '../theme/app_theme.dart';
 import '../widgets/campus_bottom_nav.dart';
 import '../widgets/campus_header.dart';
+import 'admin_users_screen.dart';
 import 'home_screen.dart';
 import 'organizer_activities_screen.dart';
 import 'organizer_activity_form.dart';
 import 'reviewer_approvals_screen.dart';
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.session, required this.onSignOut});
+  const HomeShell({
+    super.key,
+    required this.session,
+    required this.onSignOut,
+    this.useRealAdminApi = false,
+  });
 
   final AuthSession session;
   final Future<void> Function() onSignOut;
+  final bool useRealAdminApi;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -116,6 +123,13 @@ class _HomeShellState extends State<HomeShell> {
         onNavigate: _selectDestination,
       );
     }
+    if (widget.session.role == UserRole.administrator &&
+        destination.label == 'Accounts') {
+      return AdminUsersScreen(
+        session: widget.session,
+        useRealApi: widget.useRealAdminApi,
+      );
+    }
     return _DestinationPage(destination: destination);
   }
 
@@ -159,7 +173,6 @@ class _DestinationPage extends StatelessWidget {
     final description = switch (destination.label) {
       'My Events' =>
         'Your registered activities will be added in the Participant stage.',
-      'Accounts' => 'Account creation, editing, status, and deletion will be added in the Administrator stage.',
       _ => 'This page will be added in the next stage.',
     };
 
