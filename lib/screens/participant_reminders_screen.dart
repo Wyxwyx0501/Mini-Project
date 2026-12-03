@@ -36,7 +36,7 @@ class ParticipantRemindersScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'These settings are kept only for this session. Timed reminders are not being sent yet.',
+                'Reminders appear while this app is open. Settings are kept only for this session.',
               ),
               const SizedBox(height: 20),
               if (activities.isEmpty)

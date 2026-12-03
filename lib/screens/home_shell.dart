@@ -5,6 +5,7 @@ import '../models/activity.dart';
 import '../models/organizer_activity.dart';
 import '../models/review_record.dart';
 import '../models/user_role.dart';
+import '../services/in_app_reminder_scheduler.dart';
 import '../theme/app_theme.dart';
 import '../widgets/campus_bottom_nav.dart';
 import '../widgets/campus_header.dart';
@@ -30,6 +31,9 @@ class _HomeShellState extends State<HomeShell> {
   late final List<ReviewRecord> _reviewRecords;
   final Set<String> _registeredActivityIds = {};
   final Map<String, List<Duration>> _reminderOffsets = {};
+  late final InAppReminderScheduler _reminderScheduler = InAppReminderScheduler(
+    onReminder: _showReminder,
+  );
   int _selectedIndex = 0;
   String _searchQuery = '';
 
@@ -43,10 +47,12 @@ class _HomeShellState extends State<HomeShell> {
       mockOrganizerActivities,
     );
     _reviewRecords = List<ReviewRecord>.from(mockReviewQueue);
+    if (widget.session.role == UserRole.participant) _syncReminders();
   }
 
   @override
   void dispose() {
+    _reminderScheduler.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -58,10 +64,44 @@ class _HomeShellState extends State<HomeShell> {
 
   void _registerActivity(String activityId) {
     setState(() => _registeredActivityIds.add(activityId));
+    _syncReminders();
   }
 
   void _updateReminderOffsets(String activityId, List<Duration> offsets) {
     setState(() => _reminderOffsets[activityId] = offsets);
+    _syncReminders();
+  }
+
+  void _syncReminders() {
+    _reminderScheduler.update(
+      mockActivities
+          .where(
+            (activity) =>
+                (activity.registrationState == RegistrationState.registered ||
+                    _registeredActivityIds.contains(activity.id)) &&
+                activity.startTime != null,
+          )
+          .map(
+            (activity) => ReminderSchedule(
+              activityId: activity.id,
+              activityTitle: activity.title,
+              activityStart: activity.startTime!,
+              offsets:
+                  _reminderOffsets[activity.id] ??
+                  const [Duration(hours: 24), Duration(hours: 1)],
+            ),
+          ),
+    );
+  }
+
+  void _showReminder(InAppReminder reminder) {
+    if (!mounted) return;
+    final timing = reminder.offset.inHours == 24
+        ? 'in 24 hours'
+        : 'in ${reminder.offset.inHours} hour${reminder.offset.inHours == 1 ? '' : 's'}';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${reminder.activityTitle} starts $timing.')),
+    );
   }
 
   void _updateOrganizerActivity(OrganizerActivityRecord updated) {

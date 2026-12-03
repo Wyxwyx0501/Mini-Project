@@ -5,6 +5,7 @@ class Activity {
     required this.id,
     required this.title,
     required this.time,
+    this.startTime,
     required this.location,
     required this.category,
     required this.description,
@@ -20,6 +21,9 @@ class Activity {
   final String id;
   final String title;
   final String time;
+
+  /// Exact start instant used for reminders; [time] is display text only.
+  final DateTime? startTime;
   final String location;
   final String category;
   final String description;
