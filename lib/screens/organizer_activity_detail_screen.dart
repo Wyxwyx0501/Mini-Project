@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/activity_poster.dart';
 import '../widgets/campus_bottom_nav.dart';
 import '../widgets/campus_header.dart';
+import '../widgets/activity_qr_card.dart';
 import 'organizer_activity_form.dart';
 
 class OrganizerActivityDetailScreen extends StatefulWidget {
@@ -128,13 +129,15 @@ class _OrganizerActivityDetailScreenState
                         ],
                         if (_approved) ...[
                           const SizedBox(height: 20),
+                          ActivityQrCard(activityId: activity.id),
+                          const SizedBox(height: 20),
                           _ParticipantTable(
                             key: _participantsKey,
                             participants: _record.registrations,
                             registered: activity.participants,
                             capacity: activity.capacity,
-                          ),
-                        ],
+                            ),
+                          ],
                       ],
                     ),
                   ),
