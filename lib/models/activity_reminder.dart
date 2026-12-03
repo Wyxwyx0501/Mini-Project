@@ -1,11 +1,18 @@
 List<DateTime> upcomingReminderTimes({
   required DateTime activityStart,
   required DateTime now,
+  bool enabled = true,
+  List<Duration> offsets = const [Duration(hours: 24), Duration(hours: 1)],
 }) {
-  final reminderTimes = [
-    activityStart.subtract(const Duration(hours: 24)),
-    activityStart.subtract(const Duration(hours: 1)),
-  ];
+  if (!enabled) return [];
 
-  return reminderTimes.where((time) => time.isAfter(now)).toList();
+  final times =
+      offsets
+          .map(activityStart.subtract)
+          .where((time) => time.isAfter(now))
+          .toSet()
+          .toList()
+        ..sort();
+
+  return times;
 }
