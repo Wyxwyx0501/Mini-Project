@@ -11,6 +11,7 @@ import '../widgets/campus_header.dart';
 import 'home_screen.dart';
 import 'organizer_activities_screen.dart';
 import 'organizer_activity_form.dart';
+import 'participant_reminders_screen.dart';
 import 'reviewer_approvals_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -27,6 +28,8 @@ class _HomeShellState extends State<HomeShell> {
   final _searchController = TextEditingController();
   late final List<OrganizerActivityRecord> _organizerActivities;
   late final List<ReviewRecord> _reviewRecords;
+  final Set<String> _registeredActivityIds = {};
+  final Map<String, List<Duration>> _reminderOffsets = {};
   int _selectedIndex = 0;
   String _searchQuery = '';
 
@@ -51,6 +54,14 @@ class _HomeShellState extends State<HomeShell> {
   void _selectDestination(int index) {
     if (index < 0 || index >= _destinations.length) return;
     setState(() => _selectedIndex = index);
+  }
+
+  void _registerActivity(String activityId) {
+    setState(() => _registeredActivityIds.add(activityId));
+  }
+
+  void _updateReminderOffsets(String activityId, List<Duration> offsets) {
+    setState(() => _reminderOffsets[activityId] = offsets);
   }
 
   void _updateOrganizerActivity(OrganizerActivityRecord updated) {
@@ -91,6 +102,20 @@ class _HomeShellState extends State<HomeShell> {
     final destination = _destinations[index];
     if (destination.label == 'Profile') {
       return _ProfilePage(session: widget.session, onSignOut: widget.onSignOut);
+    }
+    if (widget.session.role == UserRole.participant &&
+        destination.label == 'My Events') {
+      return ParticipantRemindersScreen(
+        activities: mockActivities
+            .where(
+              (activity) =>
+                  activity.registrationState == RegistrationState.registered ||
+                  _registeredActivityIds.contains(activity.id),
+            )
+            .toList(),
+        reminderOffsets: _reminderOffsets,
+        onOffsetsChanged: _updateReminderOffsets,
+      );
     }
     if (widget.session.role == UserRole.participant &&
         destination.label == 'Scan') {
@@ -135,6 +160,8 @@ class _HomeShellState extends State<HomeShell> {
             role: widget.session.role,
             searchQuery: _searchQuery,
             onNavigate: _selectDestination,
+            registeredActivityIds: _registeredActivityIds,
+            onRegistered: _registerActivity,
           ),
           for (var index = 1; index < _destinations.length; index++)
             _buildDestinationPage(index),

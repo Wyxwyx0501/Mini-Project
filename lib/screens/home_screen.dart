@@ -16,11 +16,15 @@ class HomeScreen extends StatefulWidget {
     required this.role,
     required this.searchQuery,
     required this.onNavigate,
+    required this.registeredActivityIds,
+    required this.onRegistered,
   });
 
   final UserRole role;
   final String searchQuery;
   final ValueChanged<int> onNavigate;
+  final Set<String> registeredActivityIds;
+  final ValueChanged<String> onRegistered;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -29,7 +33,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const _pageSize = 20;
   final _scrollController = ScrollController();
-  final Set<String> _registeredActivityIds = {};
   int _pageIndex = 0;
   bool _showScrollToTop = false;
 
@@ -83,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   RegistrationState _stateFor(Activity activity) {
-    if (_registeredActivityIds.contains(activity.id)) {
+    if (widget.registeredActivityIds.contains(activity.id)) {
       return RegistrationState.registered;
     }
     return activity.registrationState;
@@ -91,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _register(Activity activity) {
     if (widget.role != UserRole.participant) return;
-    setState(() => _registeredActivityIds.add(activity.id));
+    widget.onRegistered(activity.id);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('You are registered for ${activity.title}.')),
     );
