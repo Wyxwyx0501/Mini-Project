@@ -7,9 +7,14 @@ import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 
 class CampusActivitiesApp extends StatefulWidget {
-  const CampusActivitiesApp({super.key, this.authService});
+  const CampusActivitiesApp({
+    super.key,
+    this.authService,
+    this.initialActivityId,
+  });
 
   final AuthService? authService;
+  final String? initialActivityId;
 
   @override
   State<CampusActivitiesApp> createState() => _CampusActivitiesAppState();
@@ -61,6 +66,9 @@ class _CampusActivitiesAppState extends State<CampusActivitiesApp> {
                 key: ValueKey(_session!.userId),
                 session: _session!,
                 onSignOut: _signOut,
+                initialActivityId:
+                    widget.initialActivityId ??
+                    Uri.base.queryParameters['activityId'],
               ),
       ),
     );

@@ -16,11 +16,13 @@ class HomeScreen extends StatefulWidget {
     required this.role,
     required this.searchQuery,
     required this.onNavigate,
+    this.initialActivityId,
   });
 
   final UserRole role;
   final String searchQuery;
   final ValueChanged<int> onNavigate;
+  final String? initialActivityId;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -37,6 +39,33 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openLinkedActivity();
+    });
+  }
+
+  void _openLinkedActivity() {
+    final activityId = widget.initialActivityId?.trim();
+    if (activityId == null || activityId.isEmpty) return;
+    if (widget.role != UserRole.participant) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in as a participant to use this activity link.'),
+        ),
+      );
+      return;
+    }
+
+    for (final activity in mockActivities) {
+      if (activity.id == activityId) {
+        _openActivity(activity);
+        return;
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Activity not found for this link.')),
+    );
   }
 
   @override

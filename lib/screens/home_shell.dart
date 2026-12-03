@@ -14,10 +14,16 @@ import 'organizer_activity_form.dart';
 import 'reviewer_approvals_screen.dart';
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.session, required this.onSignOut});
+  const HomeShell({
+    super.key,
+    required this.session,
+    required this.onSignOut,
+    this.initialActivityId,
+  });
 
   final AuthSession session;
   final Future<void> Function() onSignOut;
+  final String? initialActivityId;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -135,6 +141,7 @@ class _HomeShellState extends State<HomeShell> {
             role: widget.session.role,
             searchQuery: _searchQuery,
             onNavigate: _selectDestination,
+            initialActivityId: widget.initialActivityId,
           ),
           for (var index = 1; index < _destinations.length; index++)
             _buildDestinationPage(index),
