@@ -94,4 +94,58 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(alerts, isEmpty);
   });
+
+  testWidgets('changing an activity start cancels the old reminder', (
+    tester,
+  ) async {
+    final originalStart = DateTime.utc(2026, 12, 5, 12);
+    final newStart = originalStart.add(const Duration(hours: 1));
+    var now = originalStart.subtract(const Duration(hours: 1, seconds: 2));
+    final alerts = <InAppReminder>[];
+    final scheduler = InAppReminderScheduler(
+      now: () => now,
+      onReminder: alerts.add,
+    );
+    addTearDown(scheduler.dispose);
+
+    ReminderSchedule forStart(DateTime start) => ReminderSchedule(
+      activityId: 'activity-1',
+      activityTitle: 'Campus Jazz',
+      activityStart: start,
+      offsets: const [Duration(hours: 1)],
+    );
+
+    scheduler.update([forStart(originalStart)]);
+    scheduler.update([forStart(newStart)]);
+    now = now.add(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(alerts, isEmpty);
+
+    now = newStart.subtract(const Duration(hours: 1));
+    await tester.pump(const Duration(hours: 1));
+    expect(alerts, hasLength(1));
+    expect(alerts.single.activityStart, newStart);
+  });
+
+  testWidgets('duplicate schedules produce one reminder', (tester) async {
+    final start = DateTime.utc(2026, 12, 5, 12);
+    var now = start.subtract(const Duration(hours: 1, seconds: 2));
+    final alerts = <InAppReminder>[];
+    final scheduler = InAppReminderScheduler(
+      now: () => now,
+      onReminder: alerts.add,
+    );
+    addTearDown(scheduler.dispose);
+    final schedule = ReminderSchedule(
+      activityId: 'activity-1',
+      activityTitle: 'Campus Jazz',
+      activityStart: start,
+      offsets: const [Duration(hours: 1), Duration(hours: 1)],
+    );
+
+    scheduler.update([schedule, schedule]);
+    now = now.add(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(alerts, hasLength(1));
+  });
 }
