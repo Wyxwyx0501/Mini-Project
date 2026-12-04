@@ -235,115 +235,102 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     final disabled = _users.length - active;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 30, 24, 48),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1220),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Account management',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 7),
-                        const Text(
-                          'Create accounts, update roles, and control access to the platform.',
-                          style: TextStyle(color: AppColors.muted),
-                        ),
-                      ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Account management',
+                      style: Theme.of(context).textTheme.headlineMedium,
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  FilledButton.icon(
-                    key: const Key('create-account-button'),
-                    onPressed: _createUser,
-                    icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: const Text('Create account'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final stacked = constraints.maxWidth < 720;
-                  final cards = [
-                    _AccountMetric(
-                      label: 'Total accounts',
-                      value: '${_users.length}',
-                      icon: Icons.people_alt_outlined,
-                      color: AppColors.blue,
+                    const SizedBox(height: 7),
+                    const Text(
+                      'Create accounts, update roles, and control access to the platform.',
+                      style: TextStyle(color: AppColors.muted),
                     ),
-                    _AccountMetric(
-                      label: 'Active accounts',
-                      value: '$active',
-                      icon: Icons.verified_user_outlined,
-                      color: AppColors.green,
-                    ),
-                    _AccountMetric(
-                      label: 'Disabled accounts',
-                      value: '$disabled',
-                      icon: Icons.person_off_outlined,
-                      color: AppColors.red,
-                    ),
-                  ];
-                  return stacked
-                      ? Column(
-                          children: [
-                            for (
-                              var index = 0;
-                              index < cards.length;
-                              index++
-                            ) ...[
-                              cards[index],
-                              if (index < cards.length - 1)
-                                const SizedBox(height: 12),
-                            ],
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            for (
-                              var index = 0;
-                              index < cards.length;
-                              index++
-                            ) ...[
-                              Expanded(child: cards[index]),
-                              if (index < cards.length - 1)
-                                const SizedBox(width: 14),
-                            ],
-                          ],
-                        );
-                },
-              ),
-              const SizedBox(height: 20),
-              _buildFilters(),
-              const SizedBox(height: 18),
-              if (_loading)
-                const _AccountLoading()
-              else if (_error != null)
-                _AccountError(message: _error!, onRetry: _loadUsers)
-              else if (_filteredUsers.isEmpty)
-                const _EmptyAccounts()
-              else
-                _AccountTable(
-                  users: _filteredUsers,
-                  currentSession: widget.session,
-                  busyUserId: _busyUserId,
-                  onEdit: _editUser,
-                  onToggleStatus: _toggleStatus,
-                  onDelete: _deleteUser,
-                  isCurrentAccount: _isCurrentAccount,
+                  ],
                 ),
+              ),
+              const SizedBox(width: 16),
+              FilledButton.icon(
+                key: const Key('create-account-button'),
+                onPressed: _createUser,
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: const Text('Create account'),
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: 24),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stacked = constraints.maxWidth < 720;
+              final cards = [
+                _AccountMetric(
+                  label: 'Total accounts',
+                  value: '${_users.length}',
+                  icon: Icons.people_alt_outlined,
+                  color: AppColors.blue,
+                ),
+                _AccountMetric(
+                  label: 'Active accounts',
+                  value: '$active',
+                  icon: Icons.verified_user_outlined,
+                  color: AppColors.green,
+                ),
+                _AccountMetric(
+                  label: 'Disabled accounts',
+                  value: '$disabled',
+                  icon: Icons.person_off_outlined,
+                  color: AppColors.red,
+                ),
+              ];
+              return stacked
+                  ? Column(
+                      children: [
+                        for (var index = 0; index < cards.length; index++) ...[
+                          cards[index],
+                          if (index < cards.length - 1)
+                            const SizedBox(height: 12),
+                        ],
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        for (var index = 0; index < cards.length; index++) ...[
+                          Expanded(child: cards[index]),
+                          if (index < cards.length - 1)
+                            const SizedBox(width: 14),
+                        ],
+                      ],
+                    );
+            },
+          ),
+          const SizedBox(height: 20),
+          _buildFilters(),
+          const SizedBox(height: 18),
+          if (_loading)
+            const _AccountLoading()
+          else if (_error != null)
+            _AccountError(message: _error!, onRetry: _loadUsers)
+          else if (_filteredUsers.isEmpty)
+            const _EmptyAccounts()
+          else
+            _AccountTable(
+              users: _filteredUsers,
+              currentSession: widget.session,
+              busyUserId: _busyUserId,
+              onEdit: _editUser,
+              onToggleStatus: _toggleStatus,
+              onDelete: _deleteUser,
+              isCurrentAccount: _isCurrentAccount,
+            ),
+        ],
       ),
     );
   }
@@ -506,146 +493,154 @@ class _AccountTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          headingRowColor: WidgetStateProperty.all(const Color(0xFFF4F7FB)),
-          columns: const [
-            DataColumn(label: Text('Account')),
-            DataColumn(label: Text('Role')),
-            DataColumn(label: Text('Club / Student ID')),
-            DataColumn(label: Text('Status')),
-            DataColumn(label: Text('Actions')),
-          ],
-          rows: users.map((user) {
-            final busy = busyUserId == user.id;
-            final current = isCurrentAccount(user);
-            return DataRow(
-              cells: [
-                DataCell(
-                  SizedBox(
-                    width: 230,
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: const Color(0xFFEAF2FC),
-                          child: Icon(
-                            user.role.icon,
-                            size: 18,
-                            color: AppColors.blue,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.displayName,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                '@${user.username}',
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.muted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                DataCell(_RoleChip(role: user.role)),
-                DataCell(
-                  SizedBox(
-                    width: 180,
-                    child: Text(
-                      user.clubName ?? user.studentId ?? '—',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-                DataCell(_StatusChip(isActive: user.isActive)),
-                DataCell(
-                  busy
-                      ? const SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: DataTable(
+              headingRowColor: WidgetStateProperty.all(const Color(0xFFF4F7FB)),
+              columns: const [
+                DataColumn(label: Text('Account')),
+                DataColumn(label: Text('Role')),
+                DataColumn(label: Text('Club / Student ID')),
+                DataColumn(label: Text('Status')),
+                DataColumn(label: Text('Actions')),
+              ],
+              rows: users.map((user) {
+                final busy = busyUserId == user.id;
+                final current = isCurrentAccount(user);
+                return DataRow(
+                  cells: [
+                    DataCell(
+                      SizedBox(
+                        width: 230,
+                        child: Row(
                           children: [
-                            IconButton(
-                              tooltip: 'Edit account',
-                              onPressed: () => onEdit(user),
-                              icon: const Icon(Icons.edit_outlined),
+                            CircleAvatar(
+                              radius: 18,
+                              backgroundColor: const Color(0xFFEAF2FC),
+                              child: Icon(
+                                user.role.icon,
+                                size: 18,
+                                color: AppColors.blue,
+                              ),
                             ),
-                            PopupMenuButton<String>(
-                              tooltip: 'More account actions',
-                              onSelected: (value) {
-                                if (value == 'status') onToggleStatus(user);
-                                if (value == 'delete') onDelete(user);
-                              },
-                              itemBuilder: (_) => [
-                                PopupMenuItem(
-                                  value: 'status',
-                                  enabled: !current,
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        user.isActive
-                                            ? Icons.person_off_outlined
-                                            : Icons.person_outline_rounded,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        user.isActive
-                                            ? 'Disable account'
-                                            : 'Enable account',
-                                      ),
-                                    ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    user.displayName,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  enabled: !current,
-                                  child: const Row(
-                                    children: [
-                                      Icon(
-                                        Icons.delete_outline_rounded,
-                                        color: AppColors.red,
-                                      ),
-                                      SizedBox(width: 10),
-                                      Text(
-                                        'Delete account',
-                                        style: TextStyle(color: AppColors.red),
-                                      ),
-                                    ],
+                                  Text(
+                                    '@${user.username}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.muted,
+                                      fontSize: 12,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                ),
-              ],
-            );
-          }).toList(),
+                      ),
+                    ),
+                    DataCell(_RoleChip(role: user.role)),
+                    DataCell(
+                      SizedBox(
+                        width: 180,
+                        child: Text(
+                          user.clubName ?? user.studentId ?? '—',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    DataCell(_StatusChip(isActive: user.isActive)),
+                    DataCell(
+                      busy
+                          ? const SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Edit account',
+                                  onPressed: () => onEdit(user),
+                                  icon: const Icon(Icons.edit_outlined),
+                                ),
+                                PopupMenuButton<String>(
+                                  tooltip: 'More account actions',
+                                  onSelected: (value) {
+                                    if (value == 'status') onToggleStatus(user);
+                                    if (value == 'delete') onDelete(user);
+                                  },
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      value: 'status',
+                                      enabled: !current,
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            user.isActive
+                                                ? Icons.person_off_outlined
+                                                : Icons.person_outline_rounded,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            user.isActive
+                                                ? 'Disable account'
+                                                : 'Enable account',
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      enabled: !current,
+                                      child: const Row(
+                                        children: [
+                                          Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: AppColors.red,
+                                          ),
+                                          SizedBox(width: 10),
+                                          Text(
+                                            'Delete account',
+                                            style: TextStyle(
+                                              color: AppColors.red,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                    ),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
         ),
       ),
     );

@@ -1,0 +1,89 @@
+enum ClubPosition { member, departmentManager, clubManager }
+
+extension ClubPositionDetails on ClubPosition {
+  String get label => switch (this) {
+    ClubPosition.member => 'Club Member',
+    ClubPosition.departmentManager => 'Department Manager',
+    ClubPosition.clubManager => 'Club Manager',
+  };
+}
+
+enum ClubApplicationState { available, pending, joined, full }
+
+class ClubRecruitment {
+  const ClubRecruitment({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.description,
+    required this.advisor,
+    required this.members,
+    required this.capacity,
+    required this.paletteIndex,
+    this.applicationState = ClubApplicationState.available,
+    this.requestedPosition,
+  });
+
+  final String id;
+  final String name;
+  final String category;
+  final String description;
+  final String advisor;
+  final int members;
+  final int capacity;
+  final int paletteIndex;
+  final ClubApplicationState applicationState;
+  final ClubPosition? requestedPosition;
+
+  ClubRecruitment copyWith({
+    String? name,
+    String? category,
+    String? description,
+    String? advisor,
+    int? members,
+    int? capacity,
+    ClubApplicationState? applicationState,
+    ClubPosition? requestedPosition,
+  }) {
+    return ClubRecruitment(
+      id: id,
+      name: name ?? this.name,
+      category: category ?? this.category,
+      description: description ?? this.description,
+      advisor: advisor ?? this.advisor,
+      members: members ?? this.members,
+      capacity: capacity ?? this.capacity,
+      paletteIndex: paletteIndex,
+      applicationState: applicationState ?? this.applicationState,
+      requestedPosition: requestedPosition ?? this.requestedPosition,
+    );
+  }
+}
+
+class ClubMember {
+  const ClubMember({
+    required this.studentId,
+    required this.name,
+    required this.position,
+  });
+
+  final String studentId;
+  final String name;
+  final ClubPosition position;
+}
+
+class ClubJoinRequest {
+  const ClubJoinRequest({
+    required this.id,
+    required this.studentId,
+    required this.name,
+    required this.position,
+    required this.appliedAt,
+  });
+
+  final String id;
+  final String studentId;
+  final String name;
+  final ClubPosition position;
+  final String appliedAt;
+}

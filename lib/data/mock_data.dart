@@ -1,4 +1,5 @@
 import '../models/activity.dart';
+import '../models/club.dart';
 import '../models/organizer_activity.dart';
 import '../models/review_record.dart';
 import '../models/user_role.dart';
@@ -133,6 +134,111 @@ final List<Activity> mockActivities = List<Activity>.generate(48, (index) {
     paletteIndex: index % 6,
   );
 });
+
+const List<ClubRecruitment> mockClubRecruitments = [
+  ClubRecruitment(
+    id: 'club-001',
+    name: 'Campus Robotics Society',
+    category: 'Technology',
+    description: 'Build practical robots with a friendly team of designers, programmers, and makers. Beginners can start with guided workshops before joining project groups and competitions.',
+    advisor: 'Dr. Amelia Chen',
+    members: 46,
+    capacity: 70,
+    paletteIndex: 0,
+  ),
+  ClubRecruitment(
+    id: 'club-002',
+    name: 'Green Campus Collective',
+    category: 'Community',
+    description: 'Turn sustainable ideas into visible campus projects through gardening, recycling campaigns, and environmental education created by students for students.',
+    advisor: 'Prof. Daniel Wu',
+    members: 38,
+    capacity: 55,
+    paletteIndex: 3,
+  ),
+  ClubRecruitment(
+    id: 'club-003',
+    name: 'University Jazz Ensemble',
+    category: 'Music',
+    description: 'Meet musicians across campus, rehearse modern and classic jazz arrangements, and perform at relaxed student concerts throughout the academic year.',
+    advisor: 'Ms. Sophia Lin',
+    members: 24,
+    capacity: 36,
+    paletteIndex: 2,
+  ),
+  ClubRecruitment(
+    id: 'club-004',
+    name: 'Debate and Public Speaking Club',
+    category: 'Skills',
+    description: 'Practice clear thinking, confident speaking, and respectful argument in weekly sessions designed for both first-time speakers and experienced debaters.',
+    advisor: 'Dr. Ethan Zhang',
+    members: 51,
+    capacity: 65,
+    paletteIndex: 4,
+  ),
+  ClubRecruitment(
+    id: 'club-005',
+    name: 'Campus Photography Circle',
+    category: 'Arts',
+    description: 'Explore portrait, street, and documentary photography through photo walks, peer critiques, exhibitions, and relaxed skill-sharing sessions.',
+    advisor: 'Ms. Maya Xu',
+    members: 59,
+    capacity: 80,
+    paletteIndex: 5,
+  ),
+];
+
+const List<ClubMember> mockClubMembers = [
+  ClubMember(
+    studentId: '20261024',
+    name: 'Olivia Wang',
+    position: ClubPosition.clubManager,
+  ),
+  ClubMember(
+    studentId: '20261031',
+    name: 'Noah Liu',
+    position: ClubPosition.departmentManager,
+  ),
+  ClubMember(
+    studentId: '20261042',
+    name: 'Emma Zhao',
+    position: ClubPosition.departmentManager,
+  ),
+  ClubMember(
+    studentId: '20261058',
+    name: 'Lucas Xu',
+    position: ClubPosition.member,
+  ),
+  ClubMember(
+    studentId: '20261067',
+    name: 'Ava Zhou',
+    position: ClubPosition.member,
+  ),
+];
+
+const List<ClubJoinRequest> mockClubJoinRequests = [
+  ClubJoinRequest(
+    id: 'club-request-001',
+    studentId: '20261103',
+    name: 'Mia Sun',
+    position: ClubPosition.member,
+    appliedAt: 'Dec 02 · 09:18',
+  ),
+  ClubJoinRequest(
+    id: 'club-request-002',
+    studentId: '20261117',
+    name: 'Liam Chen',
+    position: ClubPosition.departmentManager,
+    appliedAt: 'Dec 02 · 14:36',
+  ),
+  ClubJoinRequest(
+    id: 'club-request-003',
+    studentId: '20261128',
+    name: 'Grace Lin',
+    position: ClubPosition.clubManager,
+    appliedAt: 'Dec 03 · 08:42',
+  ),
+];
 
 final List<OrganizerActivityRecord> mockOrganizerActivities = [
   OrganizerActivityRecord(

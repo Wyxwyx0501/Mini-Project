@@ -12,6 +12,8 @@ import 'admin_users_screen.dart';
 import 'home_screen.dart';
 import 'organizer_activities_screen.dart';
 import 'organizer_activity_form.dart';
+import 'organizer_club_screen.dart';
+import 'participant_clubs_screen.dart';
 import 'reviewer_approvals_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -103,6 +105,10 @@ class _HomeShellState extends State<HomeShell> {
         destination.label == 'Scan') {
       return const _ScanUnavailablePage();
     }
+    if (widget.session.role == UserRole.participant &&
+        destination.label == 'Join Clubs') {
+      return const ParticipantClubsScreen();
+    }
     if (widget.session.role == UserRole.organizer &&
         destination.label == 'My Activities') {
       return OrganizerActivitiesScreen(
@@ -114,6 +120,10 @@ class _HomeShellState extends State<HomeShell> {
     if (widget.session.role == UserRole.organizer &&
         destination.label == 'Create') {
       return OrganizerActivityFormView(onSubmit: _createOrganizerActivity);
+    }
+    if (widget.session.role == UserRole.organizer &&
+        destination.label == 'My Club') {
+      return const OrganizerClubScreen();
     }
     if (widget.session.role == UserRole.reviewer &&
         destination.label == 'Approvals') {
@@ -290,6 +300,19 @@ class _ProfilePageState extends State<_ProfilePage> {
     }
   }
 
+  Future<void> _reportAccountIssue() async {
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (_) => _AccountIssueDialog(username: widget.session.username),
+    );
+    if (submitted != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Your account issue was reported to the administrator.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -329,6 +352,15 @@ class _ProfilePageState extends State<_ProfilePage> {
                 ),
               ),
               const SizedBox(height: 28),
+              if (widget.session.role != UserRole.administrator) ...[
+                OutlinedButton.icon(
+                  key: const Key('report-account-issue-button'),
+                  onPressed: _reportAccountIssue,
+                  icon: const Icon(Icons.support_agent_outlined),
+                  label: const Text('Report an account issue'),
+                ),
+                const SizedBox(height: 12),
+              ],
               OutlinedButton.icon(
                 key: const Key('sign-out-button'),
                 onPressed: _isSigningOut ? null : _signOut,
@@ -345,6 +377,104 @@ class _ProfilePageState extends State<_ProfilePage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AccountIssueDialog extends StatefulWidget {
+  const _AccountIssueDialog({required this.username});
+
+  final String username;
+
+  @override
+  State<_AccountIssueDialog> createState() => _AccountIssueDialogState();
+}
+
+class _AccountIssueDialogState extends State<_AccountIssueDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _descriptionController = TextEditingController();
+  String _category = 'Unable to access a feature';
+
+  @override
+  void dispose() {
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Report an account issue'),
+      content: SizedBox(
+        width: 500,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Account · @${widget.username}',
+                style: const TextStyle(color: AppColors.muted),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                decoration: const InputDecoration(
+                  labelText: 'Issue type',
+                  prefixIcon: Icon(Icons.report_problem_outlined),
+                ),
+                items:
+                    const [
+                          'Unable to access a feature',
+                          'Incorrect account information',
+                          'Role or permission problem',
+                          'Other account issue',
+                        ]
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text(value),
+                          ),
+                        )
+                        .toList(),
+                onChanged: (value) => setState(() => _category = value!),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                key: const Key('account-issue-description-field'),
+                controller: _descriptionController,
+                minLines: 4,
+                maxLines: 7,
+                decoration: const InputDecoration(
+                  labelText: 'Describe the problem',
+                  alignLabelWithHint: true,
+                ),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Please describe the account issue.'
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton.icon(
+          key: const Key('submit-account-issue-button'),
+          onPressed: _submit,
+          icon: const Icon(Icons.send_outlined),
+          label: const Text('Send report'),
+        ),
+      ],
     );
   }
 }

@@ -84,6 +84,113 @@ void main() {
     );
   });
 
+  testWidgets('participant can apply to a club with a selected position', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          session: const AuthSession(
+            userId: 'participant-test',
+            username: 'participant',
+            role: UserRole.participant,
+          ),
+          onSignOut: () async {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Join Clubs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Join a club'), findsOneWidget);
+    expect(find.text('Campus Robotics Society'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('join-club-club-001')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a club role'), findsOneWidget);
+    expect(find.byKey(const Key('club-position-field')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('club-position-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Department Manager').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('submit-club-application-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Application sent'), findsOneWidget);
+    expect(find.text('Requested role · Department Manager'), findsOneWidget);
+  });
+
+  testWidgets('organizer can review club applicants and manage members', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          session: const AuthSession(
+            userId: 'organizer-test',
+            username: 'organizer',
+            role: UserRole.organizer,
+          ),
+          onSignOut: () async {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('My Club'));
+    await tester.pumpAndSettle();
+    expect(find.text('My club'), findsOneWidget);
+    expect(find.byKey(const Key('club-description-field')), findsOneWidget);
+    expect(find.text('Location'), findsNothing);
+
+    await tester.tap(find.text('Member management (3)'));
+    await tester.pumpAndSettle();
+    expect(find.text('New member applications'), findsOneWidget);
+    expect(find.text('20261103 · Club Member'), findsOneWidget);
+    await tester.ensureVisible(find.text('Approve').first);
+    await tester.tap(find.text('Approve').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Member management (2)'), findsOneWidget);
+    expect(find.text('Mia Sun'), findsOneWidget);
+  });
+
+  testWidgets('non-admin profile can report an account issue', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          session: const AuthSession(
+            userId: 'reviewer-test',
+            username: 'reviewer',
+            role: UserRole.reviewer,
+          ),
+          onSignOut: () async {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('report-account-issue-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('account-issue-description-field')),
+      'My approval history is not loading.',
+    );
+    await tester.tap(find.byKey(const Key('submit-account-issue-button')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Your account issue was reported to the administrator.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('rejected organizer activity shows feedback and modification', (
     tester,
   ) async {
