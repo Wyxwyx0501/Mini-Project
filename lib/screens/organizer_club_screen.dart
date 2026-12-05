@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_data.dart';
 import '../models/club.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 
 enum _ClubSection { recruitment, members }
 
 class OrganizerClubScreen extends StatefulWidget {
-  const OrganizerClubScreen({super.key});
+  const OrganizerClubScreen({super.key, required this.service});
+
+  final CampusService service;
 
   @override
   State<OrganizerClubScreen> createState() => _OrganizerClubScreenState();
@@ -21,6 +23,9 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
   late final TextEditingController _capacityController;
   late List<ClubMember> _members;
   late List<ClubJoinRequest> _requests;
+  late ClubRecruitment _club;
+  bool _loading = true;
+  String? _error;
   _ClubSection _section = _ClubSection.recruitment;
   String _category = 'Technology';
   String? _posterName;
@@ -38,14 +43,48 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
   @override
   void initState() {
     super.initState();
-    final club = mockClubRecruitments.first;
-    _nameController = TextEditingController(text: club.name);
-    _descriptionController = TextEditingController(text: club.description);
-    _advisorController = TextEditingController(text: club.advisor);
-    _capacityController = TextEditingController(text: '${club.capacity}');
-    _category = club.category;
-    _members = List<ClubMember>.from(mockClubMembers);
-    _requests = List<ClubJoinRequest>.from(mockClubJoinRequests);
+    _club = const ClubRecruitment(
+      id: '',
+      name: '',
+      category: 'Technology',
+      description: '',
+      advisor: '',
+      members: 0,
+      capacity: 0,
+      paletteIndex: 0,
+    );
+    _nameController = TextEditingController();
+    _descriptionController = TextEditingController();
+    _advisorController = TextEditingController();
+    _capacityController = TextEditingController();
+    _members = [];
+    _requests = [];
+    _loadClub();
+  }
+
+  Future<void> _loadClub() async {
+    try {
+      final data = await widget.service.getOrganizerClub();
+      if (!mounted) return;
+      setState(() {
+        _club = data.club;
+        _members = data.members;
+        _requests = data.requests;
+        _category = data.club.category;
+        _nameController.text = data.club.name;
+        _descriptionController.text = data.club.description;
+        _advisorController.text = data.club.advisor;
+        _capacityController.text = '${data.club.capacity}';
+        _loading = false;
+        _error = null;
+      });
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.userMessage;
+      });
+    }
   }
 
   @override
@@ -69,68 +108,126 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
     ).showSnackBar(const SnackBar(content: Text('Recruitment draft saved.')));
   }
 
-  void _publishRecruitment() {
+  Future<void> _publishRecruitment() async {
     if (!_formKey.currentState!.validate()) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Club recruitment published.')),
-    );
-  }
-
-  void _approveRequest(ClubJoinRequest request) {
-    setState(() {
-      _requests = _requests.where((item) => item.id != request.id).toList();
-      _members = [
-        ..._members,
-        ClubMember(
-          studentId: request.studentId,
-          name: request.name,
-          position: request.position,
+    try {
+      final updated = await widget.service.updateClubRecruitment(
+        _club.copyWith(
+          name: _nameController.text.trim(),
+          category: _category,
+          description: _descriptionController.text.trim(),
+          advisor: _advisorController.text.trim(),
+          capacity: int.parse(_capacityController.text),
         ),
-      ];
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${request.name} was added to the club.')),
-    );
+      );
+      if (!mounted) return;
+      setState(() => _club = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Club recruitment published.')),
+      );
+    } on CampusServiceException catch (error) {
+      if (mounted) _showError(error);
+    }
   }
 
-  void _rejectRequest(ClubJoinRequest request) {
-    setState(() {
-      _requests = _requests.where((item) => item.id != request.id).toList();
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${request.name}\'s application was rejected.')),
-    );
+  Future<void> _approveRequest(ClubJoinRequest request) async {
+    try {
+      final member = await widget.service.approveClubRequest(request.id);
+      if (!mounted) return;
+      setState(() {
+        _requests = _requests.where((item) => item.id != request.id).toList();
+        _members = [..._members, member];
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${request.name} was added to the club.')),
+      );
+    } on CampusServiceException catch (error) {
+      if (mounted) _showError(error);
+    }
   }
 
-  void _changePosition(ClubMember member, ClubPosition position) {
-    setState(() {
-      _members = [
-        for (final item in _members)
-          if (item.studentId == member.studentId)
-            ClubMember(
-              studentId: item.studentId,
-              name: item.name,
-              position: position,
-            )
-          else
-            item,
-      ];
-    });
+  Future<void> _rejectRequest(ClubJoinRequest request) async {
+    try {
+      await widget.service.rejectClubRequest(request.id);
+      if (!mounted) return;
+      setState(() {
+        _requests = _requests.where((item) => item.id != request.id).toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${request.name}\'s application was rejected.')),
+      );
+    } on CampusServiceException catch (error) {
+      if (mounted) _showError(error);
+    }
   }
 
-  void _removeMember(ClubMember member) {
-    setState(() {
-      _members = _members
-          .where((item) => item.studentId != member.studentId)
-          .toList();
-    });
+  Future<void> _changePosition(ClubMember member, ClubPosition position) async {
+    try {
+      final updated = await widget.service.changeClubMemberPosition(
+        member.id.isEmpty ? member.studentId : member.id,
+        position,
+      );
+      if (!mounted) return;
+      setState(() {
+        _members = [
+          for (final item in _members)
+            if (item.studentId == member.studentId) updated else item,
+        ];
+      });
+    } on CampusServiceException catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  Future<void> _removeMember(ClubMember member) async {
+    try {
+      await widget.service.removeClubMember(
+        member.id.isEmpty ? member.studentId : member.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _members = _members
+            .where((item) => item.studentId != member.studentId)
+            .toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${member.name} was removed from the club.')),
+      );
+    } on CampusServiceException catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  void _showError(CampusServiceException error) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${member.name} was removed from the club.')),
+      SnackBar(
+        content: Text(error.userMessage),
+        backgroundColor: AppColors.red,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error!, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _loadClub,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try again'),
+            ),
+          ],
+        ),
+      );
+    }
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 30, 24, 52),
       child: Center(

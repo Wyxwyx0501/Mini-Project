@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/review_record.dart';
 import '../models/user_role.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity_poster.dart';
 import '../widgets/campus_bottom_nav.dart';
@@ -13,11 +14,13 @@ class ReviewerActivityDetailScreen extends StatefulWidget {
     required this.record,
     required this.onReviewed,
     required this.onNavigate,
+    required this.service,
   });
 
   final ReviewRecord record;
   final ValueChanged<ReviewRecord> onReviewed;
   final ValueChanged<int> onNavigate;
+  final CampusService service;
 
   @override
   State<ReviewerActivityDetailScreen> createState() =>
@@ -42,15 +45,25 @@ class _ReviewerActivityDetailScreenState
     super.dispose();
   }
 
-  void _approve() {
+  Future<void> _approve() async {
     if (widget.record.hasVenueConflict) return;
-    widget.onReviewed(
-      widget.record.copyWith(
-        decision: ReviewDecision.approved,
-        reviewerComment: _commentController.text.trim(),
-      ),
-    );
-    Navigator.of(context).pop();
+    try {
+      final updated = await widget.service.approveReview(
+        widget.record.id,
+        _commentController.text.trim(),
+      );
+      if (!mounted) return;
+      widget.onReviewed(updated);
+      Navigator.of(context).pop();
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
   }
 
   Future<void> _reject() async {
@@ -60,15 +73,23 @@ class _ReviewerActivityDetailScreenState
           _RejectionDialog(initialReason: _commentController.text.trim()),
     );
     if (reason == null || !mounted) return;
-    await Future<void>.delayed(const Duration(milliseconds: 180));
-    if (!mounted) return;
-    widget.onReviewed(
-      widget.record.copyWith(
-        decision: ReviewDecision.rejected,
-        reviewerComment: reason,
-      ),
-    );
-    Navigator.of(context).pop();
+    try {
+      final updated = await widget.service.rejectReview(
+        widget.record.id,
+        reason,
+      );
+      if (!mounted) return;
+      widget.onReviewed(updated);
+      Navigator.of(context).pop();
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
   }
 
   @override

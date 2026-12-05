@@ -709,7 +709,7 @@ GET /api/admin/users?page=1&pageSize=20&search=dance&role=ORGANIZER&isActive=tru
 
 - 活动草稿保存：当前 Draft 按钮只提供前端提示
 - 二维码生成和扫码：网页端暂时提示使用移动端
-- 社团管理：不在当前 Administrator 范围内
+- Administrator 暂时不负责社团管理；Participant 和 Organizer 的社团招新、申请与成员管理接口要求见 `RECRUITMENT_API_REQUIRED_CHANGES.md`
 - 独立角色和权限配置：不在当前 Administrator 范围内
 - 手动设置 Featured：轮播图自动使用最近开始的5个已通过活动
 
@@ -721,6 +721,8 @@ GET /api/admin/users?page=1&pageSize=20&search=dance&role=ORGANIZER&isActive=tru
 4. Organizer 创建、列表、详情、修改、审批意见和报名名单
 5. Reviewer 待审核、审核历史、详情、场地冲突、通过和拒绝
 6. Administrator 账号管理
+7. 社团招新、成员申请审批和成员职务管理
+8. 非管理员用户的账号问题上报
 
 ## 14 已经确认的产品决定
 

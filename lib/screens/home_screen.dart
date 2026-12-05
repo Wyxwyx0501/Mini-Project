@@ -1,10 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../data/mock_data.dart';
 import '../models/activity.dart';
 import '../models/user_role.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity_card.dart';
 import '../widgets/featured_carousel.dart';
@@ -16,11 +14,13 @@ class HomeScreen extends StatefulWidget {
     required this.role,
     required this.searchQuery,
     required this.onNavigate,
+    required this.service,
   });
 
   final UserRole role;
   final String searchQuery;
   final ValueChanged<int> onNavigate;
+  final CampusService service;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -29,21 +29,29 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const _pageSize = 20;
   final _scrollController = ScrollController();
-  final Set<String> _registeredActivityIds = {};
   int _pageIndex = 0;
+  int _pageCount = 1;
+  int _total = 0;
+  List<Activity> _activities = const [];
+  List<Activity> _featured = const [];
+  bool _loading = true;
+  String? _error;
+  String? _busyActivityId;
   bool _showScrollToTop = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
+    _loadActivities(loadFeatured: true);
   }
 
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.searchQuery != widget.searchQuery) {
-      setState(() => _pageIndex = 0);
+      _pageIndex = 0;
+      _loadActivities();
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           0,
@@ -51,6 +59,39 @@ class _HomeScreenState extends State<HomeScreen> {
           curve: Curves.easeOut,
         );
       }
+    }
+  }
+
+  Future<void> _loadActivities({bool loadFeatured = false}) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final pageFuture = widget.service.getActivities(
+        page: _pageIndex + 1,
+        pageSize: _pageSize,
+        search: widget.searchQuery,
+      );
+      final featuredFuture = loadFeatured || _featured.isEmpty
+          ? widget.service.getFeaturedActivities(limit: 5)
+          : Future.value(_featured);
+      final results = await Future.wait<dynamic>([pageFuture, featuredFuture]);
+      if (!mounted) return;
+      final page = results[0] as PageResult<Activity>;
+      setState(() {
+        _activities = page.items;
+        _pageCount = page.totalPages;
+        _total = page.total;
+        _featured = results[1] as List<Activity>;
+        _loading = false;
+      });
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.userMessage;
+      });
     }
   }
 
@@ -69,42 +110,63 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  List<Activity> get _filteredActivities {
-    final query = widget.searchQuery.trim().toLowerCase();
-    if (query.isEmpty) return mockActivities;
-    return mockActivities
-        .where(
-          (activity) =>
-              activity.title.toLowerCase().contains(query) ||
-              activity.location.toLowerCase().contains(query) ||
-              activity.category.toLowerCase().contains(query),
-        )
-        .toList();
-  }
-
-  RegistrationState _stateFor(Activity activity) {
-    if (_registeredActivityIds.contains(activity.id)) {
-      return RegistrationState.registered;
+  Future<bool> _register(Activity activity) async {
+    if (widget.role != UserRole.participant) return false;
+    if (_busyActivityId != null) return false;
+    setState(() => _busyActivityId = activity.id);
+    try {
+      final updated = await widget.service.registerForActivity(activity.id);
+      if (!mounted) return false;
+      setState(() {
+        _activities = [
+          for (final item in _activities)
+            if (item.id == updated.id) updated else item,
+        ];
+        _featured = [
+          for (final item in _featured)
+            if (item.id == updated.id) updated else item,
+        ];
+        _busyActivityId = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('You are registered for ${activity.title}.')),
+      );
+      return true;
+    } on CampusServiceException catch (error) {
+      if (!mounted) return false;
+      setState(() => _busyActivityId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+      return false;
     }
-    return activity.registrationState;
   }
 
-  void _register(Activity activity) {
-    if (widget.role != UserRole.participant) return;
-    setState(() => _registeredActivityIds.add(activity.id));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('You are registered for ${activity.title}.')),
-    );
-  }
-
-  void _openActivity(Activity activity) {
+  Future<void> _openActivity(Activity activity) async {
+    Activity detail;
+    try {
+      detail = await widget.service.getActivity(activity.id);
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ActivityDetailScreen(
-          activity: activity,
+          activity: detail,
           role: widget.role,
-          initialRegistrationState: _stateFor(activity),
-          onRegister: () => _register(activity),
+          initialRegistrationState: detail.registrationState,
+          onRegister: () => _register(detail),
           onNavigate: (index) {
             Navigator.of(context).pop();
             widget.onNavigate(index);
@@ -115,7 +177,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _changePage(int index) {
-    setState(() => _pageIndex = index);
+    _pageIndex = index;
+    _loadActivities();
     _scrollController.animateTo(
       0,
       duration: const Duration(milliseconds: 340),
@@ -125,14 +188,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredActivities;
-    final pageCount = math.max(1, (filtered.length / _pageSize).ceil());
-    if (_pageIndex >= pageCount) _pageIndex = pageCount - 1;
-    final start = _pageIndex * _pageSize;
-    final end = math.min(start + _pageSize, filtered.length);
-    final pageItems = start < filtered.length
-        ? filtered.sublist(start, end)
-        : const <Activity>[];
+    final start = _total == 0 ? 0 : _pageIndex * _pageSize + 1;
+    final end = (_pageIndex * _pageSize + _activities.length).clamp(0, _total);
 
     return Stack(
       children: [
@@ -146,9 +203,9 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_pageIndex == 0) ...[
+                  if (_pageIndex == 0 && _featured.isNotEmpty) ...[
                     FeaturedCarousel(
-                      activities: mockActivities.take(5).toList(),
+                      activities: _featured,
                       onOpen: _openActivity,
                     ),
                     const SizedBox(height: 34),
@@ -170,16 +227,14 @@ class _HomeScreenState extends State<HomeScreen> {
                             Text(
                               widget.searchQuery.trim().isEmpty
                                   ? 'Find something worth showing up for.'
-                                  : '${filtered.length} activities match “${widget.searchQuery.trim()}”.',
+                                  : '$_total activities match “${widget.searchQuery.trim()}”.',
                               style: const TextStyle(color: AppColors.muted),
                             ),
                           ],
                         ),
                       ),
                       Text(
-                        filtered.isEmpty
-                            ? '0 events'
-                            : '${start + 1}–$end of ${filtered.length}',
+                        _total == 0 ? '0 events' : '$start–$end of $_total',
                         style: const TextStyle(
                           color: AppColors.muted,
                           fontWeight: FontWeight.w700,
@@ -188,7 +243,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  if (pageItems.isEmpty)
+                  if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 80),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_error != null)
+                    _HomeLoadError(message: _error!, onRetry: _loadActivities)
+                  else if (_activities.isEmpty)
                     const _EmptyResults()
                   else
                     LayoutBuilder(
@@ -197,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         return GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          itemCount: pageItems.length,
+                          itemCount: _activities.length,
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: columns,
@@ -206,22 +268,24 @@ class _HomeScreenState extends State<HomeScreen> {
                                 mainAxisExtent: 222,
                               ),
                           itemBuilder: (context, index) {
-                            final activity = pageItems[index];
+                            final activity = _activities[index];
                             return ActivityCard(
                               activity: activity,
                               role: widget.role,
-                              registrationState: _stateFor(activity),
+                              registrationState: activity.registrationState,
                               onOpen: () => _openActivity(activity),
-                              onRegister: () => _register(activity),
+                              onRegister: _busyActivityId == null
+                                  ? () => _register(activity)
+                                  : () {},
                             );
                           },
                         );
                       },
                     ),
                   const SizedBox(height: 34),
-                  if (filtered.isNotEmpty)
+                  if (!_loading && _error == null && _total > 0)
                     _Pagination(
-                      pageCount: pageCount,
+                      pageCount: _pageCount,
                       currentIndex: _pageIndex,
                       onChanged: _changePage,
                     ),
@@ -335,6 +399,38 @@ class _EmptyResults extends StatelessWidget {
             'Try a different activity name, category, or location.',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeLoadError extends StatelessWidget {
+  const _HomeLoadError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 64),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off_outlined, size: 48, color: AppColors.red),
+          const SizedBox(height: 12),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Try again'),
           ),
         ],
       ),

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_data.dart';
 import '../models/activity.dart';
 import '../models/organizer_activity.dart';
 import '../models/review_record.dart';
 import '../models/user_role.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/campus_bottom_nav.dart';
 import '../widgets/campus_header.dart';
@@ -14,6 +14,7 @@ import 'organizer_activities_screen.dart';
 import 'organizer_activity_form.dart';
 import 'organizer_club_screen.dart';
 import 'participant_clubs_screen.dart';
+import 'participant_events_screen.dart';
 import 'reviewer_approvals_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -22,11 +23,13 @@ class HomeShell extends StatefulWidget {
     required this.session,
     required this.onSignOut,
     this.useRealAdminApi = false,
+    this.campusService,
   });
 
   final AuthSession session;
   final Future<void> Function() onSignOut;
   final bool useRealAdminApi;
+  final CampusService? campusService;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -36,6 +39,8 @@ class _HomeShellState extends State<HomeShell> {
   final _searchController = TextEditingController();
   late final List<OrganizerActivityRecord> _organizerActivities;
   late final List<ReviewRecord> _reviewRecords;
+  late final CampusService _campusService;
+  late final bool _ownsCampusService;
   int _selectedIndex = 0;
   String _searchQuery = '';
 
@@ -45,16 +50,43 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _organizerActivities = List<OrganizerActivityRecord>.from(
-      mockOrganizerActivities,
-    );
-    _reviewRecords = List<ReviewRecord>.from(mockReviewQueue);
+    _organizerActivities = [];
+    _reviewRecords = [];
+    _ownsCampusService = widget.campusService == null;
+    _campusService =
+        widget.campusService ??
+        (widget.useRealAdminApi
+            ? ApiCampusService(session: widget.session)
+            : MockCampusService());
+    _loadRoleData();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    if (_ownsCampusService) _campusService.close();
     super.dispose();
+  }
+
+  Future<void> _loadRoleData() async {
+    try {
+      if (widget.session.role == UserRole.organizer) {
+        final records = await _campusService.getOrganizerActivities();
+        if (mounted) setState(() => _organizerActivities.addAll(records));
+      }
+      if (widget.session.role == UserRole.reviewer) {
+        final records = await _campusService.getReviews();
+        if (mounted) setState(() => _reviewRecords.addAll(records));
+      }
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
   }
 
   void _selectDestination(int index) {
@@ -62,30 +94,47 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _selectedIndex = index);
   }
 
-  void _updateOrganizerActivity(OrganizerActivityRecord updated) {
-    final index = _organizerActivities.indexWhere(
-      (record) => record.activity.id == updated.activity.id,
-    );
+  Future<void> _updateOrganizerActivity(OrganizerActivityRecord updated) async {
+    try {
+      final saved = await _campusService.updateActivity(updated.activity);
+      if (!mounted) return;
+      final index = _organizerActivities.indexWhere(
+        (record) => record.activity.id == saved.activity.id,
+      );
+      setState(() {
+        if (index == -1) {
+          _organizerActivities.add(saved);
+        } else {
+          _organizerActivities[index] = saved;
+        }
+      });
+    } on CampusServiceException catch (error) {
+      if (mounted) _showServiceError(error);
+    }
+  }
+
+  void _removeOrganizerActivity(String activityId) {
     setState(() {
-      if (index == -1) {
-        _organizerActivities.add(updated);
-      } else {
-        _organizerActivities[index] = updated;
-      }
+      _organizerActivities.removeWhere(
+        (record) => record.activity.id == activityId,
+      );
     });
   }
 
-  void _createOrganizerActivity(Activity activity) {
-    _updateOrganizerActivity(
-      OrganizerActivityRecord(
-        activity: activity,
-        status: ActivityReviewStatus.pending,
-      ),
-    );
-    setState(() => _selectedIndex = 1);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Activity submitted for review.')),
-    );
+  Future<void> _createOrganizerActivity(Activity activity) async {
+    try {
+      final created = await _campusService.createActivity(activity);
+      if (!mounted) return;
+      setState(() {
+        _organizerActivities.add(created);
+        _selectedIndex = 1;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Activity submitted for review.')),
+      );
+    } on CampusServiceException catch (error) {
+      if (mounted) _showServiceError(error);
+    }
   }
 
   void _updateReviewRecord(ReviewRecord updated) {
@@ -96,34 +145,59 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _reviewRecords[index] = updated);
   }
 
+  void _showServiceError(CampusServiceException error) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error.userMessage),
+        backgroundColor: AppColors.red,
+      ),
+    );
+  }
+
   Widget _buildDestinationPage(int index) {
     final destination = _destinations[index];
     if (destination.label == 'Profile') {
-      return _ProfilePage(session: widget.session, onSignOut: widget.onSignOut);
+      return _ProfilePage(
+        session: widget.session,
+        onSignOut: widget.onSignOut,
+        service: _campusService,
+      );
     }
     if (widget.session.role == UserRole.participant &&
         destination.label == 'Scan') {
       return const _ScanUnavailablePage();
     }
     if (widget.session.role == UserRole.participant &&
+        destination.label == 'My Events') {
+      return ParticipantEventsScreen(
+        service: _campusService,
+        onNavigate: _selectDestination,
+      );
+    }
+    if (widget.session.role == UserRole.participant &&
         destination.label == 'Join Clubs') {
-      return const ParticipantClubsScreen();
+      return ParticipantClubsScreen(service: _campusService);
     }
     if (widget.session.role == UserRole.organizer &&
         destination.label == 'My Activities') {
       return OrganizerActivitiesScreen(
         activities: _organizerActivities,
         onActivityUpdated: _updateOrganizerActivity,
+        onActivityCancelled: _removeOrganizerActivity,
         onNavigate: _selectDestination,
+        service: _campusService,
       );
     }
     if (widget.session.role == UserRole.organizer &&
         destination.label == 'Create') {
-      return OrganizerActivityFormView(onSubmit: _createOrganizerActivity);
+      return OrganizerActivityFormView(
+        onSubmit: _createOrganizerActivity,
+        service: _campusService,
+      );
     }
     if (widget.session.role == UserRole.organizer &&
         destination.label == 'My Club') {
-      return const OrganizerClubScreen();
+      return OrganizerClubScreen(service: _campusService);
     }
     if (widget.session.role == UserRole.reviewer &&
         destination.label == 'Approvals') {
@@ -131,6 +205,7 @@ class _HomeShellState extends State<HomeShell> {
         records: _reviewRecords,
         onRecordUpdated: _updateReviewRecord,
         onNavigate: _selectDestination,
+        service: _campusService,
       );
     }
     if (widget.session.role == UserRole.administrator &&
@@ -159,6 +234,7 @@ class _HomeShellState extends State<HomeShell> {
             role: widget.session.role,
             searchQuery: _searchQuery,
             onNavigate: _selectDestination,
+            service: _campusService,
           ),
           for (var index = 1; index < _destinations.length; index++)
             _buildDestinationPage(index),
@@ -278,10 +354,15 @@ class _ScanUnavailablePage extends StatelessWidget {
 }
 
 class _ProfilePage extends StatefulWidget {
-  const _ProfilePage({required this.session, required this.onSignOut});
+  const _ProfilePage({
+    required this.session,
+    required this.onSignOut,
+    required this.service,
+  });
 
   final AuthSession session;
   final Future<void> Function() onSignOut;
+  final CampusService service;
 
   @override
   State<_ProfilePage> createState() => _ProfilePageState();
@@ -301,16 +382,33 @@ class _ProfilePageState extends State<_ProfilePage> {
   }
 
   Future<void> _reportAccountIssue() async {
-    final submitted = await showDialog<bool>(
+    final issue = await showDialog<_AccountIssueInput>(
       context: context,
       builder: (_) => _AccountIssueDialog(username: widget.session.username),
     );
-    if (submitted != true || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Your account issue was reported to the administrator.'),
-      ),
-    );
+    if (issue == null || !mounted) return;
+    try {
+      await widget.service.reportAccountIssue(
+        category: issue.category,
+        description: issue.description,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your account issue was reported to the administrator.',
+          ),
+        ),
+      );
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -403,7 +501,12 @@ class _AccountIssueDialogState extends State<_AccountIssueDialog> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    Navigator.of(context).pop(true);
+    Navigator.of(context).pop(
+      _AccountIssueInput(
+        category: _category,
+        description: _descriptionController.text.trim(),
+      ),
+    );
   }
 
   @override
@@ -465,7 +568,7 @@ class _AccountIssueDialogState extends State<_AccountIssueDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
         FilledButton.icon(
@@ -477,4 +580,11 @@ class _AccountIssueDialogState extends State<_AccountIssueDialog> {
       ],
     );
   }
+}
+
+class _AccountIssueInput {
+  const _AccountIssueInput({required this.category, required this.description});
+
+  final String category;
+  final String description;
 }

@@ -1,7 +1,9 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../models/activity.dart';
 import '../models/user_role.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/campus_bottom_nav.dart';
 import '../widgets/campus_header.dart';
@@ -11,12 +13,14 @@ class OrganizerActivityFormView extends StatefulWidget {
     super.key,
     this.initialActivity,
     required this.onSubmit,
+    required this.service,
     this.submitLabel = 'Submit for review',
   });
 
   final Activity? initialActivity;
   final ValueChanged<Activity> onSubmit;
   final String submitLabel;
+  final CampusService service;
 
   @override
   State<OrganizerActivityFormView> createState() =>
@@ -24,7 +28,7 @@ class OrganizerActivityFormView extends StatefulWidget {
 }
 
 class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
-  static const _categories = [
+  static const _defaultCategories = [
     'Workshop',
     'Technology',
     'Music',
@@ -34,14 +38,14 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
     'Culture',
     'Sports',
   ];
-  static const _locations = [
-    'Innovation Hall · Room 204',
-    'Engineering Center · Atrium',
-    'South Lawn Stage',
-    'Student Center · Studio B',
-    'Library · Collaboration Room',
-    'Central Campus Square',
-    'Sports Center · Court 3',
+  static const _defaultVenues = [
+    VenueOption(id: 'venue-001', name: 'Innovation Hall · Room 204'),
+    VenueOption(id: 'venue-002', name: 'Engineering Center · Atrium'),
+    VenueOption(id: 'venue-003', name: 'South Lawn Stage'),
+    VenueOption(id: 'venue-004', name: 'Student Center · Studio B'),
+    VenueOption(id: 'venue-005', name: 'Library · Collaboration Room'),
+    VenueOption(id: 'venue-006', name: 'Central Campus Square'),
+    VenueOption(id: 'venue-007', name: 'Sports Center · Court 3'),
   ];
 
   final _formKey = GlobalKey<FormState>();
@@ -54,8 +58,14 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
   late final TextEditingController _deadlineController;
   late final TextEditingController _capacityController;
   late String _category;
-  late String _location;
+  late String _venueId;
+  List<String> _categories = _defaultCategories;
+  List<VenueOption> _venues = _defaultVenues;
+  DateTime? _startAt;
+  DateTime? _endAt;
+  DateTime? _deadlineAt;
   String? _posterName;
+  PlatformFile? _posterFile;
 
   bool get _editing => widget.initialActivity != null;
 
@@ -71,19 +81,35 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
       text: activity?.coordinator ?? '',
     );
     _scheduleController = TextEditingController(text: activity?.schedule ?? '');
-    _startController = TextEditingController(text: activity?.time ?? '');
-    _endController = TextEditingController(text: activity?.time ?? '');
-    _deadlineController = TextEditingController();
+    _startAt = DateTime.tryParse(activity?.startTime ?? '');
+    _endAt = DateTime.tryParse(activity?.endTime ?? '');
+    _deadlineAt = DateTime.tryParse(activity?.registrationDeadline ?? '');
+    _startController = TextEditingController(
+      text: _startAt == null
+          ? activity?.time ?? ''
+          : _displayDateTime(_startAt!),
+    );
+    _endController = TextEditingController(
+      text: _endAt == null ? activity?.time ?? '' : _displayDateTime(_endAt!),
+    );
+    _deadlineController = TextEditingController(
+      text: _deadlineAt == null ? '' : _displayDateTime(_deadlineAt!),
+    );
     _capacityController = TextEditingController(
       text: activity?.capacity.toString() ?? '',
     );
-    _category = _categories.contains(activity?.category)
+    _category = _defaultCategories.contains(activity?.category)
         ? activity!.category
-        : _categories.first;
-    _location = _locations.contains(activity?.location)
-        ? activity!.location
-        : _locations.first;
+        : _defaultCategories.first;
+    final initialVenue = _defaultVenues.where(
+      (venue) =>
+          venue.id == activity?.venueId || venue.name == activity?.location,
+    );
+    _venueId = initialVenue.isEmpty
+        ? _defaultVenues.first.id
+        : initialVenue.first.id;
     if (activity != null) _posterName = 'current-poster.jpg';
+    _loadOptions();
   }
 
   @override
@@ -99,7 +125,49 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
     super.dispose();
   }
 
-  Future<void> _pickDateTime(TextEditingController controller) async {
+  Future<void> _loadOptions() async {
+    try {
+      final results = await Future.wait<dynamic>([
+        widget.service.getActivityCategories(),
+        widget.service.getVenues(),
+      ]);
+      if (!mounted) return;
+      final categories = results[0] as List<String>;
+      final venues = results[1] as List<VenueOption>;
+      setState(() {
+        if (categories.isNotEmpty) {
+          _categories = categories;
+          if (!_categories.contains(_category)) _category = _categories.first;
+        }
+        if (venues.isNotEmpty) {
+          _venues = venues;
+          final current = widget.initialActivity;
+          final match = venues.where(
+            (venue) =>
+                venue.id == current?.venueId || venue.name == current?.location,
+          );
+          if (match.isNotEmpty) {
+            _venueId = match.first.id;
+          } else if (!venues.any((venue) => venue.id == _venueId)) {
+            _venueId = venues.first.id;
+          }
+        }
+      });
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickDateTime(
+    TextEditingController controller,
+    void Function(DateTime value) onSelected,
+  ) async {
     final date = await showDatePicker(
       context: context,
       initialDate: DateTime(2026, 12, 2),
@@ -112,9 +180,15 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
       initialTime: const TimeOfDay(hour: 14, minute: 0),
     );
     if (time == null || !mounted) return;
-    controller.text =
-        '${_monthName(date.month)} ${date.day.toString().padLeft(2, '0')}, '
-        '${date.year} · ${time.format(context)}';
+    final value = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    onSelected(value);
+    controller.text = _displayDateTime(value);
   }
 
   Future<void> _pickDeadline() async {
@@ -124,10 +198,25 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
       firstDate: DateTime(2026, 1, 1),
       lastDate: DateTime(2028, 12, 31),
     );
-    if (date == null) return;
-    _deadlineController.text =
-        '${_monthName(date.month)} ${date.day.toString().padLeft(2, '0')}, ${date.year}';
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 23, minute: 59),
+    );
+    if (time == null) return;
+    _deadlineAt = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    _deadlineController.text = _displayDateTime(_deadlineAt!);
   }
+
+  String _displayDateTime(DateTime value) =>
+      '${_monthName(value.month)} ${value.day.toString().padLeft(2, '0')}, '
+      '${value.year} · ${TimeOfDay.fromDateTime(value).format(context)}';
 
   String _monthName(int month) => const [
     'Jan',
@@ -149,6 +238,29 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
         .showSnackBar(const SnackBar(content: Text('Draft saved.')));
   }
 
+  Future<void> _pickPoster() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png'],
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty || !mounted) return;
+    final file = result.files.single;
+    if (file.bytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to read the selected poster file.'),
+          backgroundColor: AppColors.red,
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _posterFile = file;
+      _posterName = file.name;
+    });
+  }
+
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     final current = widget.initialActivity;
@@ -156,7 +268,7 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
       id: current?.id ?? 'activity-${DateTime.now().millisecondsSinceEpoch}',
       title: _titleController.text.trim(),
       time: '${_startController.text} – ${_endController.text}',
-      location: _location,
+      location: _venues.firstWhere((venue) => venue.id == _venueId).name,
       category: _category,
       description: _descriptionController.text.trim(),
       organizer: current?.organizer ?? 'Campus Organizer Collective',
@@ -167,6 +279,12 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
       registrationState:
           current?.registrationState ?? RegistrationState.available,
       paletteIndex: current?.paletteIndex ?? 0,
+      venueId: _venueId,
+      startTime: _startAt?.toIso8601String(),
+      endTime: _endAt?.toIso8601String(),
+      registrationDeadline: _deadlineAt?.toIso8601String(),
+      posterBytes: _posterFile?.bytes,
+      posterFileName: _posterFile?.name,
     );
     widget.onSubmit(activity);
   }
@@ -270,25 +388,25 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
                               setState(() => _category = value!),
                         ),
                         DropdownButtonFormField<String>(
-                          initialValue: _location,
+                          initialValue: _venueId,
                           isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: 'Location',
                             prefixIcon: Icon(Icons.location_on_outlined),
                           ),
-                          items: _locations
+                          items: _venues
                               .map(
                                 (value) => DropdownMenuItem(
-                                  value: value,
+                                  value: value.id,
                                   child: Text(
-                                    value,
+                                    value.name,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               )
                               .toList(),
                           onChanged: (value) =>
-                              setState(() => _location = value!),
+                              setState(() => _venueId = value!),
                         ),
                       ];
                       if (stacked) {
@@ -318,14 +436,20 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
                       _DateTimeField(
                         controller: _startController,
                         label: 'Start time',
-                        onPressed: () => _pickDateTime(_startController),
+                        onPressed: () => _pickDateTime(
+                          _startController,
+                          (value) => _startAt = value,
+                        ),
                         validator: _required,
                       ),
                       const SizedBox(height: 16),
                       _DateTimeField(
                         controller: _endController,
                         label: 'End time',
-                        onPressed: () => _pickDateTime(_endController),
+                        onPressed: () => _pickDateTime(
+                          _endController,
+                          (value) => _endAt = value,
+                        ),
                         validator: _required,
                       ),
                       const SizedBox(height: 16),
@@ -377,9 +501,7 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
                 _FormSection(
                   title: 'Recruitment poster',
                   child: InkWell(
-                    onTap: () => setState(
-                      () => _posterName = 'campus-activity-poster.jpg',
-                    ),
+                    onTap: _pickPoster,
                     borderRadius: BorderRadius.circular(18),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -457,11 +579,13 @@ class OrganizerActivityEditScreen extends StatelessWidget {
     required this.activity,
     required this.onSubmit,
     required this.onNavigate,
+    required this.service,
   });
 
   final Activity activity;
   final ValueChanged<Activity> onSubmit;
   final ValueChanged<int> onNavigate;
+  final CampusService service;
 
   @override
   Widget build(BuildContext context) {
@@ -475,6 +599,7 @@ class OrganizerActivityEditScreen extends StatelessWidget {
         initialActivity: activity,
         submitLabel: 'Resubmit for review',
         onSubmit: onSubmit,
+        service: service,
       ),
       bottomNavigationBar: CampusBottomNav(
         role: UserRole.organizer,

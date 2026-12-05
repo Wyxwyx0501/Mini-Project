@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_data.dart';
 import '../models/club.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 
 class ParticipantClubsScreen extends StatefulWidget {
-  const ParticipantClubsScreen({super.key});
+  const ParticipantClubsScreen({super.key, required this.service});
+
+  final CampusService service;
 
   @override
   State<ParticipantClubsScreen> createState() => _ParticipantClubsScreenState();
@@ -14,11 +16,32 @@ class ParticipantClubsScreen extends StatefulWidget {
 class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
   final _searchController = TextEditingController();
   late List<ClubRecruitment> _clubs;
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _clubs = List<ClubRecruitment>.from(mockClubRecruitments);
+    _clubs = [];
+    _loadClubs();
+  }
+
+  Future<void> _loadClubs() async {
+    try {
+      final clubs = await widget.service.getClubs();
+      if (!mounted) return;
+      setState(() {
+        _clubs = clubs;
+        _loading = false;
+        _error = null;
+      });
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.userMessage;
+      });
+    }
   }
 
   @override
@@ -58,25 +81,31 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
       builder: (_) => _PositionDialog(clubName: club.name),
     );
     if (position == null || !mounted) return;
-    setState(() {
-      _clubs = [
-        for (final item in _clubs)
-          if (item.id == club.id)
-            item.copyWith(
-              applicationState: ClubApplicationState.pending,
-              requestedPosition: position,
-            )
-          else
-            item,
-      ];
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Application sent for ${position.label}. The club organizer will review it.',
+    try {
+      final updated = await widget.service.applyToClub(club.id, position);
+      if (!mounted) return;
+      setState(() {
+        _clubs = [
+          for (final item in _clubs)
+            if (item.id == club.id) updated else item,
+        ];
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Application sent for ${position.label}. The club organizer will review it.',
+          ),
         ),
-      ),
-    );
+      );
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -110,7 +139,26 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              if (_visibleClubs.isEmpty)
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 80),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_error != null)
+                Center(
+                  child: Column(
+                    children: [
+                      Text(_error!, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _loadClubs,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Try again'),
+                      ),
+                    ],
+                  ),
+                )
+              else if (_visibleClubs.isEmpty)
                 const _NoClubsFound()
               else
                 for (var index = 0; index < _visibleClubs.length; index++) ...[

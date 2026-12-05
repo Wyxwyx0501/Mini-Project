@@ -21,7 +21,7 @@ class ActivityDetailScreen extends StatefulWidget {
   final Activity activity;
   final UserRole role;
   final RegistrationState initialRegistrationState;
-  final VoidCallback onRegister;
+  final Future<bool> Function() onRegister;
   final ValueChanged<int> onNavigate;
 
   @override
@@ -37,8 +37,10 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
     _registrationState = widget.initialRegistrationState;
   }
 
-  void _register() {
-    widget.onRegister();
+  Future<void> _register() async {
+    final registered = await widget.onRegister();
+    if (!registered) return;
+    if (!mounted) return;
     setState(() => _registrationState = RegistrationState.registered);
   }
 

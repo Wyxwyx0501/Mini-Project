@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/organizer_activity.dart';
 import '../models/user_role.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity_poster.dart';
 import '../widgets/campus_bottom_nav.dart';
@@ -13,12 +14,16 @@ class OrganizerActivityDetailScreen extends StatefulWidget {
     super.key,
     required this.record,
     required this.onActivityUpdated,
+    required this.onActivityCancelled,
     required this.onNavigate,
+    required this.service,
   });
 
   final OrganizerActivityRecord record;
   final ValueChanged<OrganizerActivityRecord> onActivityUpdated;
+  final ValueChanged<String> onActivityCancelled;
   final ValueChanged<int> onNavigate;
+  final CampusService service;
 
   @override
   State<OrganizerActivityDetailScreen> createState() =>
@@ -35,6 +40,7 @@ class _OrganizerActivityDetailScreenState
   void initState() {
     super.initState();
     _record = widget.record;
+    if (_approved) _loadParticipants();
   }
 
   @override
@@ -44,6 +50,24 @@ class _OrganizerActivityDetailScreenState
   }
 
   bool get _approved => _record.status == ActivityReviewStatus.approved;
+
+  Future<void> _loadParticipants() async {
+    try {
+      final participants = await widget.service.getActivityParticipants(
+        _record.activity.id,
+      );
+      if (!mounted) return;
+      setState(() => _record = _record.copyWith(registrations: participants));
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
+  }
 
   void _handlePrimaryAction() {
     if (_approved) {
@@ -61,6 +85,7 @@ class _OrganizerActivityDetailScreenState
       MaterialPageRoute<void>(
         builder: (_) => OrganizerActivityEditScreen(
           activity: _record.activity,
+          service: widget.service,
           onSubmit: (updatedActivity) {
             final updatedRecord = _record.copyWith(
               activity: updatedActivity,
@@ -77,6 +102,50 @@ class _OrganizerActivityDetailScreenState
         ),
       ),
     );
+  }
+
+  Future<void> _cancelApplication() async {
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Withdraw this activity?'),
+            content: const Text(
+              'The activity application will be cancelled and removed from your active lists.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Keep activity'),
+              ),
+              FilledButton(
+                key: const Key('confirm-cancel-activity-button'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+                child: const Text('Withdraw application'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return;
+    try {
+      await widget.service.cancelActivity(_record.activity.id);
+      if (!mounted) return;
+      widget.onActivityCancelled(_record.activity.id);
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Activity application withdrawn.')),
+      );
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -143,30 +212,54 @@ class _OrganizerActivityDetailScreenState
               Positioned(
                 left: left,
                 bottom: 20,
-                child: Material(
-                  elevation: 12,
-                  borderRadius: BorderRadius.circular(12),
-                  shadowColor: const Color(0x3D081F3B),
-                  child: FilledButton.icon(
-                    key: Key(
-                      _approved
-                          ? 'view-participants-button'
-                          : 'modify-activity-button',
+                child: Row(
+                  children: [
+                    if (!_approved) ...[
+                      Material(
+                        elevation: 8,
+                        borderRadius: BorderRadius.circular(12),
+                        child: OutlinedButton.icon(
+                          key: const Key('cancel-activity-button'),
+                          onPressed: _cancelApplication,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(190, 52),
+                            foregroundColor: AppColors.red,
+                            backgroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.cancel_outlined),
+                          label: const Text('Withdraw application'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    Material(
+                      elevation: 12,
+                      borderRadius: BorderRadius.circular(12),
+                      shadowColor: const Color(0x3D081F3B),
+                      child: FilledButton.icon(
+                        key: Key(
+                          _approved
+                              ? 'view-participants-button'
+                              : 'modify-activity-button',
+                        ),
+                        onPressed: _handlePrimaryAction,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(190, 52),
+                          backgroundColor: _approved
+                              ? AppColors.blue
+                              : AppColors.red,
+                        ),
+                        icon: Icon(
+                          _approved
+                              ? Icons.groups_outlined
+                              : Icons.edit_outlined,
+                        ),
+                        label: Text(
+                          _approved ? 'View participants' : 'Modify activity',
+                        ),
+                      ),
                     ),
-                    onPressed: _handlePrimaryAction,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(190, 52),
-                      backgroundColor: _approved
-                          ? AppColors.blue
-                          : AppColors.red,
-                    ),
-                    icon: Icon(
-                      _approved ? Icons.groups_outlined : Icons.edit_outlined,
-                    ),
-                    label: Text(
-                      _approved ? 'View participants' : 'Modify activity',
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ],

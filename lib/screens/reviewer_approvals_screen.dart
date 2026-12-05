@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/review_record.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity_poster.dart';
 import 'reviewer_activity_detail_screen.dart';
@@ -15,11 +16,13 @@ class ReviewerApprovalsScreen extends StatefulWidget {
     required this.records,
     required this.onRecordUpdated,
     required this.onNavigate,
+    required this.service,
   });
 
   final List<ReviewRecord> records;
   final ValueChanged<ReviewRecord> onRecordUpdated;
   final ValueChanged<int> onNavigate;
+  final CampusService service;
 
   @override
   State<ReviewerApprovalsScreen> createState() =>
@@ -204,16 +207,31 @@ class _ReviewerApprovalsScreenState extends State<ReviewerApprovalsScreen> {
     );
   }
 
-  void _openRecord(ReviewRecord record) {
+  Future<void> _openRecord(ReviewRecord record) async {
+    ReviewRecord detail;
+    try {
+      detail = await widget.service.getReview(record.id);
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ReviewerActivityDetailScreen(
-          record: record,
+          record: detail,
           onReviewed: widget.onRecordUpdated,
           onNavigate: (index) {
             Navigator.of(context).popUntil((route) => route.isFirst);
             widget.onNavigate(index);
           },
+          service: widget.service,
         ),
       ),
     );

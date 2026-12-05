@@ -28,6 +28,8 @@ class ActivityActionButton extends StatelessWidget {
             RegistrationState.available => 'Register',
             RegistrationState.registered => 'Registered',
             RegistrationState.full => 'Full',
+            RegistrationState.closed => 'Registration closed',
+            RegistrationState.unavailable => 'Unable to register',
           };
 
     return SizedBox(

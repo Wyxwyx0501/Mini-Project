@@ -6,6 +6,12 @@ extension ClubPositionDetails on ClubPosition {
     ClubPosition.departmentManager => 'Department Manager',
     ClubPosition.clubManager => 'Club Manager',
   };
+
+  String get apiValue => switch (this) {
+    ClubPosition.member => 'CLUB_MEMBER',
+    ClubPosition.departmentManager => 'DEPARTMENT_MANAGER',
+    ClubPosition.clubManager => 'CLUB_MANAGER',
+  };
 }
 
 enum ClubApplicationState { available, pending, joined, full }
@@ -62,11 +68,13 @@ class ClubRecruitment {
 
 class ClubMember {
   const ClubMember({
+    this.id = '',
     required this.studentId,
     required this.name,
     required this.position,
   });
 
+  final String id;
   final String studentId;
   final String name;
   final ClubPosition position;
@@ -86,4 +94,16 @@ class ClubJoinRequest {
   final String name;
   final ClubPosition position;
   final String appliedAt;
+}
+
+class OrganizerClubData {
+  const OrganizerClubData({
+    required this.club,
+    required this.members,
+    required this.requests,
+  });
+
+  final ClubRecruitment club;
+  final List<ClubMember> members;
+  final List<ClubJoinRequest> requests;
 }

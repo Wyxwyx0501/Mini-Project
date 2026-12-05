@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/organizer_activity.dart';
+import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity_poster.dart';
 import 'organizer_activity_detail_screen.dart';
@@ -10,12 +11,16 @@ class OrganizerActivitiesScreen extends StatefulWidget {
     super.key,
     required this.activities,
     required this.onActivityUpdated,
+    required this.onActivityCancelled,
     required this.onNavigate,
+    required this.service,
   });
 
   final List<OrganizerActivityRecord> activities;
   final ValueChanged<OrganizerActivityRecord> onActivityUpdated;
+  final ValueChanged<String> onActivityCancelled;
   final ValueChanged<int> onNavigate;
+  final CampusService service;
 
   @override
   State<OrganizerActivitiesScreen> createState() =>
@@ -106,16 +111,32 @@ class _OrganizerActivitiesScreenState extends State<OrganizerActivitiesScreen> {
     );
   }
 
-  void _openActivity(OrganizerActivityRecord record) {
+  Future<void> _openActivity(OrganizerActivityRecord record) async {
+    OrganizerActivityRecord detail;
+    try {
+      detail = await widget.service.getOrganizerActivity(record.activity.id);
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => OrganizerActivityDetailScreen(
-          record: record,
+          record: detail,
           onActivityUpdated: widget.onActivityUpdated,
+          onActivityCancelled: widget.onActivityCancelled,
           onNavigate: (index) {
             Navigator.of(context).popUntil((route) => route.isFirst);
             widget.onNavigate(index);
           },
+          service: widget.service,
         ),
       ),
     );
