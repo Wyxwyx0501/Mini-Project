@@ -24,12 +24,14 @@ class HomeShell extends StatefulWidget {
     required this.onSignOut,
     this.useRealAdminApi = false,
     this.campusService,
+    this.initialActivityId,
   });
 
   final AuthSession session;
   final Future<void> Function() onSignOut;
   final bool useRealAdminApi;
   final CampusService? campusService;
+  final String? initialActivityId;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -235,6 +237,7 @@ class _HomeShellState extends State<HomeShell> {
             searchQuery: _searchQuery,
             onNavigate: _selectDestination,
             service: _campusService,
+            initialActivityId: widget.initialActivityId,
           ),
           for (var index = 1; index < _destinations.length; index++)
             _buildDestinationPage(index),

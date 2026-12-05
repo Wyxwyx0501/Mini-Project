@@ -15,12 +15,14 @@ class HomeScreen extends StatefulWidget {
     required this.searchQuery,
     required this.onNavigate,
     required this.service,
+    this.initialActivityId,
   });
 
   final UserRole role;
   final String searchQuery;
   final ValueChanged<int> onNavigate;
   final CampusService service;
+  final String? initialActivityId;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -44,6 +46,38 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _scrollController.addListener(_handleScroll);
     _loadActivities(loadFeatured: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openLinkedActivity();
+    });
+  }
+
+  Future<void> _openLinkedActivity() async {
+    final activityId = widget.initialActivityId?.trim();
+    if (activityId == null || activityId.isEmpty) return;
+
+    if (widget.role != UserRole.participant) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in as a participant to use this activity link.'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final activity = await widget.service.getActivity(activityId);
+      if (!mounted) return;
+      await _openActivity(activity);
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.userMessage),
+          backgroundColor: AppColors.red,
+        ),
+      );
+    }
   }
 
   @override
