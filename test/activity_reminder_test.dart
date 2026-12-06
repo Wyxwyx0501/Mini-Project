@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/models/activity_reminder.dart';
+import 'package:campus_activities/models/activity_reminder.dart';
 
 void main() {
   final start = DateTime.utc(2026, 12, 5, 18);

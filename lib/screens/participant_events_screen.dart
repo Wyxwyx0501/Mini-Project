@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../models/activity.dart';
 import '../models/user_role.dart';
 import '../services/campus_service.dart';
+import '../services/in_app_reminder_scheduler.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity_card.dart';
+import '../widgets/activity_reminder_settings.dart';
 import 'activity_detail_screen.dart';
 
 class ParticipantEventsScreen extends StatefulWidget {
@@ -31,10 +33,64 @@ class _ParticipantEventsScreenState extends State<ParticipantEventsScreen> {
   String? _error;
   String? _busyId;
 
+  final Map<String, List<Duration>> _reminderOffsets = {};
+
+  late final InAppReminderScheduler _reminderScheduler = InAppReminderScheduler(
+    onReminder: _showReminder,
+  );
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _reminderScheduler.dispose();
+    super.dispose();
+  }
+
+  void _updateReminderOffsets(String activityId, List<Duration> offsets) {
+    setState(() => _reminderOffsets[activityId] = offsets);
+    _syncReminders();
+  }
+
+  void _syncReminders() {
+    final schedules = <ReminderSchedule>[];
+
+    for (final registration in _registrations) {
+      final startTime = DateTime.tryParse(
+        registration.activity.startTime ?? '',
+      );
+      if (startTime == null) continue;
+
+      schedules.add(
+        ReminderSchedule(
+          activityId: registration.activity.id,
+          activityTitle: registration.activity.title,
+          activityStart: startTime,
+          offsets:
+              _reminderOffsets[registration.activity.id] ??
+              const [Duration(hours: 24), Duration(hours: 1)],
+        ),
+      );
+    }
+
+    _reminderScheduler.update(schedules);
+  }
+
+  void _showReminder(InAppReminder reminder) {
+    if (!mounted) return;
+
+    final timing = reminder.offset.inHours == 24
+        ? 'in 24 hours'
+        : 'in ${reminder.offset.inHours} '
+              'hour${reminder.offset.inHours == 1 ? '' : 's'}';
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${reminder.activityTitle} starts $timing.')),
+    );
   }
 
   Future<void> _load({int? page}) async {
@@ -54,6 +110,7 @@ class _ParticipantEventsScreenState extends State<ParticipantEventsScreen> {
         _totalPages = result.totalPages;
         _loading = false;
       });
+      _syncReminders();
     } on CampusServiceException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -202,6 +259,36 @@ class _ParticipantEventsScreenState extends State<ParticipantEventsScreen> {
                     );
                   },
                 ),
+
+              if (!_loading && _error == null && _registrations.isNotEmpty) ...[
+                const SizedBox(height: 30),
+                Text(
+                  'Activity reminders',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 7),
+                const Text(
+                  'Choose when to be reminded. Reminders appear while this app is open.',
+                  style: TextStyle(color: AppColors.muted),
+                ),
+                const SizedBox(height: 16),
+                for (final registration in _registrations) ...[
+                  ActivityReminderSettings(
+                    key: ValueKey(
+                      'reminder-settings-${registration.activity.id}',
+                    ),
+                    activityTitle: registration.activity.title,
+                    initialOffsets:
+                        _reminderOffsets[registration.activity.id] ??
+                        const [Duration(hours: 24), Duration(hours: 1)],
+                    onChanged: (offsets) => _updateReminderOffsets(
+                      registration.activity.id,
+                      offsets,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ],
               if (!_loading && _error == null && _totalPages > 1) ...[
                 const SizedBox(height: 26),
                 Wrap(

@@ -216,7 +216,9 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
 
   String _displayDateTime(DateTime value) =>
       '${_monthName(value.month)} ${value.day.toString().padLeft(2, '0')}, '
-      '${value.year} · ${TimeOfDay.fromDateTime(value).format(context)}';
+      '${value.year} · '
+      '${value.hour.toString().padLeft(2, '0')}:'
+      '${value.minute.toString().padLeft(2, '0')}';
 
   String _monthName(int month) => const [
     'Jan',

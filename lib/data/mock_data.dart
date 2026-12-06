@@ -117,7 +117,7 @@ final List<Activity> mockActivities = List<Activity>.generate(48, (index) {
       startDays[index % startDays.length],
       startHours[index % startHours.length],
       startMinutes[index % startMinutes.length],
-    ),
+    ).toIso8601String(),
     location: locations[index % locations.length],
     category: categories[index % categories.length],
     description:
