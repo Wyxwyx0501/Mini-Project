@@ -98,6 +98,9 @@ final List<Activity> mockActivities = List<Activity>.generate(48, (index) {
     'Dec 12 · 11:00–15:00',
     'Dec 13 · 09:30–11:30',
   ];
+  const startDays = [2, 3, 5, 6, 8, 10, 12, 13];
+  const startHours = [14, 18, 19, 10, 15, 16, 11, 9];
+  const startMinutes = [0, 30, 0, 0, 30, 0, 0, 30];
   final capacity = 30 + (index % 6) * 10;
   final isFull = index % 9 == 8;
   final isRegistered = !isFull && index % 7 == 5;
@@ -108,6 +111,13 @@ final List<Activity> mockActivities = List<Activity>.generate(48, (index) {
         ? title
         : '$title · Session ${index ~/ 24 + 1}',
     time: times[index % times.length],
+    startTime: DateTime(
+      2026,
+      12,
+      startDays[index % startDays.length],
+      startHours[index % startHours.length],
+      startMinutes[index % startMinutes.length],
+    ),
     location: locations[index % locations.length],
     category: categories[index % categories.length],
     description:
