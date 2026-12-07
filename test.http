@@ -1,12 +1,464 @@
-### 测试发布活动
-POST http://localhost:8080/api/activities
+
+
+### 学生登录
+POST http://localhost:8080/api/login
 Content-Type: application/json
 
 {
-  "id": "",
-  "title": "街舞社快闪活动",
-  "location": "北区广场",
-  "capacity": 50,
-  "deadline": "2026-11-30",
-  "status": ""
+  "username": "student_test",
+  "password": "demo123"
 }
+
+### 组织者登录
+POST http://localhost:8080/api/login
+Content-Type: application/json
+
+{
+  "username": "organizer_test",
+  "password": "demo123"
+}
+
+### 审核员登录
+POST http://localhost:8080/api/login
+Content-Type: application/json
+
+{
+  "username": "reviewer_test",
+  "password": "demo123"
+}
+
+### 管理员登录
+POST http://localhost:8080/api/login
+Content-Type: application/json
+
+{
+  "username": "admin_test",
+  "password": "demo123"
+}
+
+### Create activity 1
+POST http://localhost:8080/api/activities
+Authorization: Bearer organizer-001
+Content-Type: application/json
+
+{
+  "title": "Dance Club Welcome Event",
+  "location": "North Campus Square",
+  "startTime": "2027-01-10T14:00:00",
+  "endTime": "2027-01-10T16:00:00",
+  "capacity": 50,
+  "registrationDeadline": "2027-01-08T23:59:00",
+  "description": "Activity description",
+  "category": "Skills",
+  "venueId": "venue003",
+  "coordinatorName": "Alex",
+  "schedule": "Group practice"
+}
+
+### Create activity 2
+POST http://localhost:8080/api/activities
+Authorization: Bearer organizer-001
+Content-Type: application/json
+
+{
+  "title": "Dance Club Beginner Workshop",
+  "location": "Student Center Room 201",
+  "startTime": "2027-01-11T10:00:00",
+  "endTime": "2027-01-11T12:00:00",
+  "capacity": 30,
+  "registrationDeadline": "2027-01-09T23:59:00",
+  "description": "Activity description",
+  "category": "Skills",
+  "venueId": "venue002",
+  "coordinatorName": "Alex",
+  "schedule": "Group practice"
+}
+
+### Create activity 3
+POST http://localhost:8080/api/activities
+Authorization: Bearer organizer-001
+Content-Type: application/json
+
+{
+  "title": "Dance Club Third Workshop",
+  "location": "Student Center Room 201",
+  "startTime": "2027-01-12T10:00:00",
+  "endTime": "2027-01-12T12:00:00",
+  "capacity": 30,
+  "registrationDeadline": "2027-01-10T23:59:00",
+  "description": "Activity description",
+  "category": "Skills",
+  "venueId": "venue002",
+  "coordinatorName": "Alex",
+  "schedule": "Group practice"
+}
+
+### 审核者看到审核者活动
+GET http://localhost:8080/api/reviews/pending
+Authorization: Bearer reviewer-001
+
+### 审核者通过活动
+POST http://localhost:8080/api/reviews/eaea8509-5169-4281-aa78-e1fe99c40df8/approve
+Authorization: Bearer reviewer-001
+Content-Type: application/json
+
+{}
+### 参与者看到已通过活动
+GET http://localhost:8080/api/activities
+Authorization: Bearer test-user-001
+
+### 参与者尝试审核
+POST http://localhost:8080/api/reviews/eaea8509-5169-4281-aa78-e1fe99c40df8/approve
+Authorization: Bearer test-user-001
+Content-Type: application/json
+
+{}
+
+### 审核者拒绝活动
+POST http://localhost:8080/api/reviews/375924d8-00cb-41d8-b3a3-579d5e204a5b/reject
+Authorization: Bearer reviewer-001
+Content-Type: application/json
+
+{
+  "comment": "Please provide more detailed activity information."
+}
+### 参与者报名活动
+POST http://localhost:8080/api/registrations
+Authorization: Bearer test-user-001
+Content-Type: application/json
+
+{
+  "activityId": "eaea8509-5169-4281-aa78-e1fe99c40df8"
+}
+### 组织者查看自己的活动
+GET http://localhost:8080/api/activities/my
+Authorization: Bearer organizer-001
+
+### 登录（新格式）
+POST http://localhost:8080/api/login
+Content-Type: application/json
+
+{ "username": "admin", "password": "admin123" }
+
+### 当前用户
+GET http://localhost:8080/api/me
+Authorization: Bearer admin-001
+
+### 密码错误，应该返回 401 INVALID_CREDENTIALS
+POST http://localhost:8080/api/login
+Content-Type: application/json
+
+{ "username": "admin", "password": "wrong" }
+
+### 不带 token，应该返回 401 UNAUTHORIZED
+GET http://localhost:8080/api/me
+
+### 重复审核已经通过的活动，应返回 409
+POST http://localhost:8080/api/reviews/eaea8509-5169-4281-aa78-e1fe99c40df8/approve
+Authorization: Bearer reviewer-001
+Content-Type: application/json
+
+{}
+### Update and resubmit an activity
+PUT http://localhost:8080/api/activities/REPLACE_WITH_ACTIVITY_ID
+Authorization: Bearer organizer-001
+Content-Type: application/json
+
+{
+  "title": "Dance Club Winter Event",
+  "location": "North Campus Hall",
+  "startTime": "2027-01-10T14:00:00",
+  "endTime": "2027-01-10T16:00:00",
+  "capacity": 50,
+  "registrationDeadline": "2027-01-08T23:59:00",
+  "description": "Activity description",
+  "category": "Skills",
+  "venueId": "venue001",
+  "coordinatorName": "Alex",
+  "schedule": "Group practice"
+}
+
+### Cancel an activity
+DELETE http://localhost:8080/api/activities/REPLACE_WITH_ACTIVITY_ID
+Authorization: Bearer organizer-001
+
+### First page
+GET http://localhost:8080/api/activities?page=1&pageSize=2
+Authorization: Bearer test-user-001
+
+### Second page
+GET http://localhost:8080/api/activities?page=2&pageSize=2
+Authorization: Bearer test-user-001
+
+### Default pagination
+GET http://localhost:8080/api/activities
+Authorization: Bearer test-user-001
+
+### Invalid page
+GET http://localhost:8080/api/activities?page=0
+Authorization: Bearer test-user-001
+
+### Invalid page size
+GET http://localhost:8080/api/activities?pageSize=101
+Authorization: Bearer test-user-001
+
+### Get activity categories
+GET http://localhost:8080/api/activity-categories
+Authorization: Bearer organizer-001
+
+### Get categories without authentication
+GET http://localhost:8080/api/activity-categories
+
+### Get all venues
+GET http://localhost:8080/api/venues
+Authorization: Bearer organizer-001
+
+### Get active venues
+GET http://localhost:8080/api/venues?isActive=true
+Authorization: Bearer organizer-001
+
+### Get inactive venues
+GET http://localhost:8080/api/venues?isActive=false
+Authorization: Bearer organizer-001
+
+### Invalid venue filter
+GET http://localhost:8080/api/venues?isActive=abc
+Authorization: Bearer organizer-001
+
+### Get venues without authentication
+GET http://localhost:8080/api/venues
+
+### Create an activity with venue details
+POST http://localhost:8080/api/activities
+Authorization: Bearer organizer-001
+Content-Type: application/json
+
+{
+  "title": "Dance Skills Workshop",
+  "description": "Practice basic dance skills",
+  "category": "Skills",
+  "venueId": "venue001",
+  "coordinatorName": "Alex",
+  "schedule": "Warm-up and group practice",
+  "startTime": "2027-02-15T14:00:00",
+  "endTime": "2027-02-15T16:00:00",
+  "capacity": 30,
+  "registrationDeadline": "2027-02-13T23:59:00"
+}
+
+### Check saved activity
+GET http://localhost:8080/api/activities/my
+Authorization: Bearer organizer-001
+
+### Update activity venue
+PUT http://localhost:8080/api/activities/7c9731fa-1d11-43c9-99e0-6a55fa09385e
+Authorization: Bearer organizer-001
+Content-Type: application/json
+
+{
+  "title": "Dance Skills Workshop",
+  "description": "Updated dance skills workshop",
+  "category": "Skills",
+  "venueId": "venue002",
+  "coordinatorName": "Alex",
+  "schedule": "Warm-up and advanced practice",
+  "startTime": "2027-02-15T14:00:00",
+  "endTime": "2027-02-15T16:00:00",
+  "capacity": 30,
+  "registrationDeadline": "2027-02-13T23:59:00"
+}
+
+### Create venue test activity A
+POST http://localhost:8080/api/activities
+Authorization: Bearer organizer-001
+Content-Type: application/json
+
+{
+  "title": "Venue Test A",
+  "description": "First activity for venue conflict testing",
+  "category": "Skills",
+  "venueId": "venue001",
+  "coordinatorName": "Alex",
+  "schedule": "Group practice",
+  "startTime": "2027-03-10T14:00:00",
+  "endTime": "2027-03-10T16:00:00",
+  "capacity": 30,
+  "registrationDeadline": "2027-03-08T23:59:00"
+}
+
+### Create venue test activity B
+POST http://localhost:8080/api/activities
+Authorization: Bearer organizer-001
+Content-Type: application/json
+
+{
+  "title": "Venue Test B",
+  "description": "Second activity for venue conflict testing",
+  "category": "Skills",
+  "venueId": "venue001",
+  "coordinatorName": "Alex",
+  "schedule": "Group practice",
+  "startTime": "2027-03-10T15:00:00",
+  "endTime": "2027-03-10T17:00:00",
+  "capacity": 30,
+  "registrationDeadline": "2027-03-08T23:59:00"
+}
+
+### Find activity IDs
+GET http://localhost:8080/api/activities/my
+Authorization: Bearer organizer-001
+
+### Approve activity A
+POST http://localhost:8080/api/reviews/ff6318b9-6f50-4274-9ab1-482f5743f04c/approve
+Authorization: Bearer reviewer-001
+Content-Type: application/json
+
+{}
+
+### Approve activity B
+POST http://localhost:8080/api/reviews/99b3bc78-bf6a-4ef7-be9f-449d48c7e891/approve
+Authorization: Bearer reviewer-001
+Content-Type: application/json
+
+{}
+
+### Pending activities with conflict information
+GET http://localhost:8080/api/reviews/pending
+Authorization: Bearer reviewer-001
+
+### Upload a poster
+POST http://localhost:8080/api/activities/7c9731fa-1d11-43c9-99e0-6a55fa09385e/poster
+Authorization: Bearer organizer-001
+Content-Type: multipart/form-data; boundary=PosterBoundary
+
+--PosterBoundary
+Content-Disposition: form-data; name="poster"; filename="poster.jpg"
+Content-Type: image/jpeg
+
+< E:/picture/线条小狗桌面.jpg
+--PosterBoundary--
+
+### Search by title, category or location
+GET http://localhost:8080/api/activities?search=Dance&page=1&pageSize=20
+Authorization: Bearer test-user-001
+
+### Filter by category
+GET http://localhost:8080/api/activities?category=Skills
+Authorization: Bearer test-user-001
+
+### Combine search and category
+GET http://localhost:8080/api/activities?search=Hall&category=Skills
+Authorization: Bearer test-user-001
+
+### No matching activities
+GET http://localhost:8080/api/activities?search=NoMatchingActivity123
+Authorization: Bearer test-user-001
+
+### Invalid category
+GET http://localhost:8080/api/activities?category=Unknown
+Authorization: Bearer test-user-001
+
+### Organizer registration state
+GET http://localhost:8080/api/activities
+Authorization: Bearer organizer-001
+
+
+### Register for the activity
+POST http://localhost:8080/api/registrations
+Authorization: Bearer test-user-001
+Content-Type: application/json
+
+{
+  "activityId": "ff6318b9-6f50-4274-9ab1-482f5743f04c"
+}
+
+### Check registration state on homepage
+GET http://localhost:8080/api/activities?category=Skills
+Authorization: Bearer test-user-001
+
+### Featured activities
+GET http://localhost:8080/api/activities/featured
+Authorization: Bearer test-user-001
+
+### One featured activity
+GET http://localhost:8080/api/activities/featured?limit=1
+Authorization: Bearer test-user-001
+
+### Invalid featured limit
+GET http://localhost:8080/api/activities/featured?limit=6
+Authorization: Bearer test-user-001
+
+### All review history
+GET http://localhost:8080/api/reviews/history
+Authorization: Bearer reviewer-001
+
+### Approved review history
+GET http://localhost:8080/api/reviews/history?decision=APPROVED
+Authorization: Bearer reviewer-001
+
+### Rejected review history
+GET http://localhost:8080/api/reviews/history?decision=REJECTED
+Authorization: Bearer reviewer-001
+
+### Invalid review decision
+GET http://localhost:8080/api/reviews/history?decision=PENDING
+Authorization: Bearer reviewer-001
+
+### Participant cannot access review history
+GET http://localhost:8080/api/reviews/history
+Authorization: Bearer test-user-001
+
+### Review history requires authentication
+GET http://localhost:8080/api/reviews/history
+
+### Organizer filters approved activities
+GET http://localhost:8080/api/activities/my?status=APPROVED
+Authorization: Bearer organizer-001
+
+### Organizer filters pending activities
+GET http://localhost:8080/api/activities/my?status=PENDING
+Authorization: Bearer organizer-001
+
+### Invalid organizer activity status
+GET http://localhost:8080/api/activities/my?status=UNKNOWN
+Authorization: Bearer organizer-001
+
+### Review details; use an existing activity ID
+GET http://localhost:8080/api/reviews/ff6318b9-6f50-4274-9ab1-482f5743f04c
+Authorization: Bearer reviewer-001
+
+### Review venue conflicts; use an existing activity ID
+GET http://localhost:8080/api/reviews/ff6318b9-6f50-4274-9ab1-482f5743f04c/venue-conflicts
+Authorization: Bearer reviewer-001
+
+### Approval comment; replace the ID with a pending activity
+POST http://localhost:8080/api/reviews/REPLACE_WITH_ACTIVITY_ID/approve
+Authorization: Bearer reviewer-001
+Content-Type: application/json
+
+{
+  "comment": "Activity information approved."
+}
+
+### Blank registration ID uses the standard error envelope
+POST http://localhost:8080/api/registrations
+Authorization: Bearer test-user-001
+Content-Type: application/json
+
+{
+  "activityId": ""
+}
+### Participant views clubs
+GET http://localhost:8080/api/clubs
+Authorization: Bearer test-user-001
+
+### Organizer views own club
+GET http://localhost:8080/api/clubs/my
+Authorization: Bearer organizer-001
+
+### Participant cannot access organizer club profile
+GET http://localhost:8080/api/clubs/my
+Authorization: Bearer test-user-001
+
+### Club list requires authentication
+GET http://localhost:8080/api/clubs

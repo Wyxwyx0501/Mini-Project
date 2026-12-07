@@ -1,0 +1,15 @@
+/uploads/posters/
+/uploads/clubs/
+
+.gradle/
+.kotlin/
+.idea/
+build/
+*.iml
+
+club.db
+club.db-journal
+club.db-wal
+club.db-shm
+
+uploads/
