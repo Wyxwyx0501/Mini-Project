@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 enum ClubPosition { member, departmentManager, clubManager }
 
 extension ClubPositionDetails on ClubPosition {
@@ -14,7 +16,7 @@ extension ClubPositionDetails on ClubPosition {
   };
 }
 
-enum ClubApplicationState { available, pending, joined, full }
+enum ClubApplicationState { available, pending, joined, full, closed }
 
 class ClubRecruitment {
   const ClubRecruitment({
@@ -28,6 +30,9 @@ class ClubRecruitment {
     required this.paletteIndex,
     this.applicationState = ClubApplicationState.available,
     this.requestedPosition,
+    this.posterUrl,
+    this.posterBytes,
+    this.posterFileName,
   });
 
   final String id;
@@ -40,6 +45,9 @@ class ClubRecruitment {
   final int paletteIndex;
   final ClubApplicationState applicationState;
   final ClubPosition? requestedPosition;
+  final String? posterUrl;
+  final Uint8List? posterBytes;
+  final String? posterFileName;
 
   ClubRecruitment copyWith({
     String? name,
@@ -50,6 +58,9 @@ class ClubRecruitment {
     int? capacity,
     ClubApplicationState? applicationState,
     ClubPosition? requestedPosition,
+    String? posterUrl,
+    Uint8List? posterBytes,
+    String? posterFileName,
   }) {
     return ClubRecruitment(
       id: id,
@@ -62,6 +73,9 @@ class ClubRecruitment {
       paletteIndex: paletteIndex,
       applicationState: applicationState ?? this.applicationState,
       requestedPosition: requestedPosition ?? this.requestedPosition,
+      posterUrl: posterUrl ?? this.posterUrl,
+      posterBytes: posterBytes ?? this.posterBytes,
+      posterFileName: posterFileName ?? this.posterFileName,
     );
   }
 }

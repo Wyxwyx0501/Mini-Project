@@ -102,9 +102,14 @@ void main() {
       ),
     );
 
+    await tester.tap(find.text('My Clubs'));
+    await tester.pumpAndSettle();
+    expect(find.text('My clubs'), findsOneWidget);
+    expect(find.text('Green Campus Collective'), findsWidgets);
+    expect(find.text('Your role · Club Member'), findsOneWidget);
+
     await tester.tap(find.text('Join Clubs'));
     await tester.pumpAndSettle();
-    expect(find.text('Join a club'), findsOneWidget);
     expect(find.text('Campus Robotics Society'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('join-club-club-001')));

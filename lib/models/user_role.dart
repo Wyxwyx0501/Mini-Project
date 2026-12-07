@@ -6,7 +6,7 @@ UserRole userRoleFromApiValue(String value) => switch (value.toUpperCase()) {
   'PARTICIPANT' => UserRole.participant,
   'ORGANIZER' => UserRole.organizer,
   'REVIEWER' => UserRole.reviewer,
-  'ADMIN' => UserRole.administrator,
+  'ADMIN' || 'ADMINISTRATOR' => UserRole.administrator,
   _ => throw FormatException('Unknown user role: $value'),
 };
 

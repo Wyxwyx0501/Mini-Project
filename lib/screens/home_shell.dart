@@ -134,6 +134,20 @@ class _HomeShellState extends State<HomeShell> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Activity submitted for review.')),
       );
+    } on ActivityPosterUploadException catch (error) {
+      try {
+        final records = await _campusService.getOrganizerActivities();
+        if (!mounted) return;
+        setState(() {
+          _organizerActivities
+            ..clear()
+            ..addAll(records);
+          _selectedIndex = 1;
+        });
+        _showServiceError(error);
+      } on CampusServiceException catch (reloadError) {
+        if (mounted) _showServiceError(reloadError);
+      }
     } on CampusServiceException catch (error) {
       if (mounted) _showServiceError(error);
     }
@@ -177,7 +191,7 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
     if (widget.session.role == UserRole.participant &&
-        destination.label == 'Join Clubs') {
+        destination.label == 'My Clubs') {
       return ParticipantClubsScreen(service: _campusService);
     }
     if (widget.session.role == UserRole.organizer &&

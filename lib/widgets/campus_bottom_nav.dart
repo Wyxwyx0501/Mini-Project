@@ -24,7 +24,7 @@ List<CampusDestination> destinationsForRole(UserRole role) => switch (role) {
       icon: Icons.qr_code_scanner_rounded,
       featured: true,
     ),
-    CampusDestination(label: 'Join Clubs', icon: Icons.group_add_outlined),
+    CampusDestination(label: 'My Clubs', icon: Icons.groups_2_outlined),
     CampusDestination(label: 'Profile', icon: Icons.person_rounded),
   ],
   UserRole.organizer => const [

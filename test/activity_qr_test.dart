@@ -80,5 +80,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(find.byType(ActivityDetailScreen), findsOneWidget);
+    expect(find.byType(ActivityQrCard), findsOneWidget);
+    expect(find.byKey(const Key('activity-qr-link')), findsOneWidget);
   });
 }

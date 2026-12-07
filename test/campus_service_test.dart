@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:campus_activities/models/activity.dart';
 import 'package:campus_activities/models/club.dart';
 import 'package:campus_activities/models/user_role.dart';
 import 'package:campus_activities/services/campus_service.dart';
@@ -34,6 +36,71 @@ Map<String, dynamic> _activity({String state = 'AVAILABLE'}) => {
 };
 
 void main() {
+  test(
+    'activity details use JSON before the poster is uploaded separately',
+    () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        expect(request.headers['Authorization'], 'Bearer campus-token');
+        if (request.url.path == '/api/activities') {
+          expect(request.method, 'POST');
+          expect(request.headers['content-type'], contains('application/json'));
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['venueId'], 'venue-001');
+          expect(body['registrationDeadline'], '2026-12-09T23:59:00');
+          expect(body.containsKey('poster'), isFalse);
+          expect(body.containsKey('hasPoster'), isFalse);
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'id': 'activity-001'},
+            }),
+            201,
+          );
+        }
+        expect(request.url.path, '/api/activities/activity-001/poster');
+        expect(request.method, 'POST');
+        expect(
+          request.headers['content-type'],
+          contains('multipart/form-data'),
+        );
+        expect(request.body, contains('name="poster"'));
+        expect(request.body.toLowerCase(), contains('content-type: image/png'));
+        return http.Response(
+          jsonEncode({'success': true, 'data': _activity()}),
+          200,
+        );
+      });
+      final service = ApiCampusService(session: _session, client: client);
+      final created = await service.createActivity(
+        Activity(
+          id: 'temporary',
+          title: 'Campus Design Workshop',
+          time: 'Dec 10',
+          location: 'Innovation Hall · Room 204',
+          category: 'Workshop',
+          description: 'A practical workshop.',
+          organizer: 'Design Society',
+          coordinator: 'Alex Chen',
+          schedule: 'Check-in and workshop.',
+          participants: 0,
+          capacity: 30,
+          registrationState: RegistrationState.unavailable,
+          paletteIndex: 0,
+          venueId: 'venue-001',
+          startTime: '2026-12-10T14:00:00',
+          endTime: '2026-12-10T16:00:00',
+          registrationDeadline: '2026-12-09T23:59:00',
+          posterBytes: Uint8List.fromList([1, 2, 3]),
+          posterFileName: 'poster.png',
+        ),
+      );
+      expect(created.activity.id, 'activity-001');
+      expect(requests, hasLength(2));
+    },
+  );
+
   test(
     'activity and participant registration APIs use the agreed contract',
     () async {
@@ -271,6 +338,39 @@ void main() {
             200,
           );
         }
+        if (request.url.path == '/api/memberships/my') {
+          expect(request.url.queryParameters['status'], 'APPROVED');
+          expect(request.url.queryParameters['page'], '1');
+          expect(request.url.queryParameters['pageSize'], '20');
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'items': [
+                  {
+                    'id': 'membership-approved-001',
+                    'status': 'APPROVED',
+                    'position': 'CLUB_MEMBER',
+                    'club': {
+                      'id': 'club-001',
+                      'clubName': 'Design Society',
+                      'category': 'Arts',
+                      'description': 'Design together.',
+                      'advisorName': 'Professor Lee',
+                      'capacity': 50,
+                      'memberCount': 12,
+                    },
+                  },
+                ],
+                'page': 1,
+                'pageSize': 20,
+                'total': 1,
+                'totalPages': 1,
+              },
+            }),
+            200,
+          );
+        }
         if (request.url.path == '/api/memberships') {
           expect(jsonDecode(request.body), {
             'clubId': 'club-001',
@@ -313,6 +413,10 @@ void main() {
 
       final clubs = await service.getClubs();
       expect(clubs.single.advisor, 'Professor Lee');
+      final myClubs = await service.getMyClubs();
+      expect(myClubs.single.name, 'Design Society');
+      expect(myClubs.single.applicationState, ClubApplicationState.joined);
+      expect(myClubs.single.requestedPosition, ClubPosition.member);
       final application = await service.applyToClub(
         'club-001',
         ClubPosition.departmentManager,
@@ -322,6 +426,7 @@ void main() {
       expect(member.id, 'membership-001');
       expect(member.position, ClubPosition.departmentManager);
       expect(paths, contains('POST /api/memberships'));
+      expect(paths, contains('GET /api/memberships/my'));
     },
   );
 

@@ -4,6 +4,8 @@ import '../models/club.dart';
 import '../services/campus_service.dart';
 import '../theme/app_theme.dart';
 
+enum _ParticipantClubSection { myClubs, joinClubs }
+
 class ParticipantClubsScreen extends StatefulWidget {
   const ParticipantClubsScreen({super.key, required this.service});
 
@@ -16,14 +18,20 @@ class ParticipantClubsScreen extends StatefulWidget {
 class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
   final _searchController = TextEditingController();
   late List<ClubRecruitment> _clubs;
+  late List<ClubRecruitment> _myClubs;
   bool _loading = true;
+  bool _loadingMyClubs = true;
   String? _error;
+  String? _myClubsError;
+  _ParticipantClubSection _section = _ParticipantClubSection.myClubs;
 
   @override
   void initState() {
     super.initState();
     _clubs = [];
+    _myClubs = [];
     _loadClubs();
+    _loadMyClubs();
   }
 
   Future<void> _loadClubs() async {
@@ -44,6 +52,27 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
     }
   }
 
+  Future<void> _loadMyClubs() async {
+    setState(() {
+      _loadingMyClubs = true;
+      _myClubsError = null;
+    });
+    try {
+      final clubs = await widget.service.getMyClubs();
+      if (!mounted) return;
+      setState(() {
+        _myClubs = clubs;
+        _loadingMyClubs = false;
+      });
+    } on CampusServiceException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingMyClubs = false;
+        _myClubsError = error.userMessage;
+      });
+    }
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -52,13 +81,27 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
 
   List<ClubRecruitment> get _visibleClubs {
     final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return _clubs;
-    return _clubs.where((club) {
+    final source = _section == _ParticipantClubSection.myClubs
+        ? _myClubs
+        : _clubs;
+    if (query.isEmpty) return source;
+    return source.where((club) {
       return club.name.toLowerCase().contains(query) ||
           club.category.toLowerCase().contains(query) ||
           club.advisor.toLowerCase().contains(query);
     }).toList();
   }
+
+  bool get _activeLoading =>
+      _section == _ParticipantClubSection.myClubs ? _loadingMyClubs : _loading;
+
+  String? get _activeError =>
+      _section == _ParticipantClubSection.myClubs ? _myClubsError : _error;
+
+  Future<void> _reloadActiveSection() =>
+      _section == _ParticipantClubSection.myClubs
+      ? _loadMyClubs()
+      : _loadClubs();
 
   Future<void> _showClubDetails(ClubRecruitment club) async {
     await showDialog<void>(
@@ -119,15 +162,42 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Join a club',
+                'My clubs',
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 7),
-              const Text(
-                'Find a community that fits you and choose the role you want to apply for.',
-                style: TextStyle(color: AppColors.muted),
+              Text(
+                _section == _ParticipantClubSection.myClubs
+                    ? 'View the clubs you have joined and your current role in each community.'
+                    : 'Find a community that fits you and choose the role you want to apply for.',
+                style: const TextStyle(color: AppColors.muted),
               ),
               const SizedBox(height: 22),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SegmentedButton<_ParticipantClubSection>(
+                  segments: const [
+                    ButtonSegment(
+                      value: _ParticipantClubSection.myClubs,
+                      icon: Icon(Icons.groups_2_outlined),
+                      label: Text('My Clubs'),
+                    ),
+                    ButtonSegment(
+                      value: _ParticipantClubSection.joinClubs,
+                      icon: Icon(Icons.group_add_outlined),
+                      label: Text('Join Clubs'),
+                    ),
+                  ],
+                  selected: {_section},
+                  onSelectionChanged: (selection) {
+                    setState(() {
+                      _section = selection.first;
+                      _searchController.clear();
+                    });
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
               TextField(
                 key: const Key('club-search-field'),
                 controller: _searchController,
@@ -139,19 +209,19 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              if (_loading)
+              if (_activeLoading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 80),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (_error != null)
+              else if (_activeError != null)
                 Center(
                   child: Column(
                     children: [
-                      Text(_error!, textAlign: TextAlign.center),
+                      Text(_activeError!, textAlign: TextAlign.center),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
-                        onPressed: _loadClubs,
+                        onPressed: _reloadActiveSection,
                         icon: const Icon(Icons.refresh_rounded),
                         label: const Text('Try again'),
                       ),
@@ -159,7 +229,10 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
                   ),
                 )
               else if (_visibleClubs.isEmpty)
-                const _NoClubsFound()
+                _NoClubsFound(
+                  myClubs: _section == _ParticipantClubSection.myClubs,
+                  hasSearch: _searchController.text.trim().isNotEmpty,
+                )
               else
                 for (var index = 0; index < _visibleClubs.length; index++) ...[
                   _ClubCard(
@@ -198,6 +271,7 @@ class _ClubCard extends StatelessWidget {
     ClubApplicationState.pending => 'Application sent',
     ClubApplicationState.joined => 'Joined',
     ClubApplicationState.full => 'Recruitment full',
+    ClubApplicationState.closed => 'Recruitment closed',
   };
 
   @override
@@ -280,7 +354,9 @@ class _ClubCard extends StatelessWidget {
                     if (club.requestedPosition != null) ...[
                       const SizedBox(height: 10),
                       Text(
-                        'Requested role · ${club.requestedPosition!.label}',
+                        club.applicationState == ClubApplicationState.joined
+                            ? 'Your role · ${club.requestedPosition!.label}'
+                            : 'Requested role · ${club.requestedPosition!.label}',
                         style: const TextStyle(
                           color: AppColors.muted,
                           fontSize: 12,
@@ -529,7 +605,10 @@ class _DetailLine extends StatelessWidget {
 }
 
 class _NoClubsFound extends StatelessWidget {
-  const _NoClubsFound();
+  const _NoClubsFound({required this.myClubs, required this.hasSearch});
+
+  final bool myClubs;
+  final bool hasSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -540,13 +619,21 @@ class _NoClubsFound extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.border),
       ),
-      child: const Column(
+      child: Column(
         children: [
-          Icon(Icons.search_off_rounded, size: 48, color: AppColors.muted),
-          SizedBox(height: 12),
+          const Icon(
+            Icons.search_off_rounded,
+            size: 48,
+            color: AppColors.muted,
+          ),
+          const SizedBox(height: 12),
           Text(
-            'No clubs match your search',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            hasSearch
+                ? 'No clubs match your search'
+                : myClubs
+                ? 'You have not joined any clubs yet'
+                : 'No clubs are available right now',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
         ],
       ),

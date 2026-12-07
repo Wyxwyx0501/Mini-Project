@@ -1,11 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../config/api_config.dart';
 import '../theme/app_theme.dart';
 
 Uri activityDetailUri(String activityId, {Uri? baseUri}) {
-  return (baseUri ?? Uri.base).replace(
-    queryParameters: {'activityId': activityId},
+  final configuredBaseUrl = ApiConfig.qrBaseUrl.trim();
+  final resolvedBaseUri =
+      baseUri ??
+      (configuredBaseUrl.isEmpty ? Uri.base : Uri.parse(configuredBaseUrl));
+  return resolvedBaseUri.replace(
+    queryParameters: {
+      ...resolvedBaseUri.queryParameters,
+      'activityId': activityId,
+    },
     fragment: '',
   );
 }
@@ -47,6 +56,43 @@ class ActivityQrCard extends StatelessWidget {
           const Text(
             'Scan to open this activity page. Confirm registration on the page.',
             style: TextStyle(color: AppColors.muted),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F8FC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    qrContent,
+                    key: const Key('activity-qr-link'),
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                IconButton(
+                  key: const Key('copy-activity-qr-link'),
+                  tooltip: 'Copy link',
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: qrContent));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Activity link copied.')),
+                    );
+                  },
+                  icon: const Icon(Icons.copy_rounded),
+                ),
+              ],
+            ),
           ),
         ],
       ),

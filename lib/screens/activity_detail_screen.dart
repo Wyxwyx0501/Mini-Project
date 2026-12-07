@@ -5,6 +5,7 @@ import '../models/user_role.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity_action_button.dart';
 import '../widgets/activity_poster.dart';
+import '../widgets/activity_qr_card.dart';
 import '../widgets/campus_bottom_nav.dart';
 import '../widgets/campus_header.dart';
 
@@ -165,6 +166,8 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 22),
+                        ActivityQrCard(activityId: activity.id),
                       ],
                     ),
                   ),

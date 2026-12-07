@@ -78,7 +78,16 @@ class ApiAdminService implements AdminService {
         body: jsonEncode(input.toJson()),
       ),
     );
-    return _accountFromData(_successData(response));
+    final data = _successData(response);
+    final parsed = _tryAccountFromData(data);
+    if (parsed != null) return parsed;
+    final users = await getUsers();
+    return users.firstWhere(
+      (user) => user.username == input.username,
+      orElse: () => throw const AdminServiceException(
+        'The account was submitted, but the server did not return the created account.',
+      ),
+    );
   }
 
   @override
@@ -93,7 +102,16 @@ class ApiAdminService implements AdminService {
         body: jsonEncode(input.toJson()),
       ),
     );
-    return _accountFromData(_successData(response));
+    final data = _successData(response);
+    final parsed = _tryAccountFromData(data);
+    if (parsed != null) return parsed;
+    final users = await getUsers();
+    return users.firstWhere(
+      (user) => user.id == userId,
+      orElse: () => throw const AdminServiceException(
+        'The changes were submitted, but the server did not return the updated account.',
+      ),
+    );
   }
 
   @override
@@ -137,10 +155,10 @@ class ApiAdminService implements AdminService {
     _ensureSuccess(response);
     if (response.bodyBytes.isEmpty) return null;
     final body = _decodeObject(response);
-    if (body['success'] != true) {
+    if (body['success'] == false) {
       throw AdminServiceException(_errorMessage(body));
     }
-    return body['data'];
+    return body.containsKey('data') ? body['data'] : body;
   }
 
   void _ensureSuccess(http.Response response) {
@@ -165,18 +183,24 @@ class ApiAdminService implements AdminService {
   }
 
   String _errorMessage(Map<String, dynamic> body) {
+    if (body['message'] is String) return body['message'] as String;
     final error = body['error'];
     if (error is Map<String, dynamic> && error['message'] is String) {
       return error['message'] as String;
     }
+    if (error is String && error.isNotEmpty) return error;
     return 'The account operation could not be completed.';
   }
 
-  AdminUserAccount _accountFromData(dynamic data) {
-    if (data is Map<String, dynamic>) return _accountFromJson(data);
-    throw const AdminServiceException(
-      'The account response has an unexpected format.',
-    );
+  AdminUserAccount? _tryAccountFromData(dynamic data) {
+    if (data is! Map<String, dynamic>) return null;
+    final value = data['user'] ?? data['account'] ?? data;
+    if (value is! Map<String, dynamic>) return null;
+    try {
+      return _accountFromJson(value);
+    } on AdminServiceException {
+      return null;
+    }
   }
 
   AdminUserAccount _accountFromJson(Map<String, dynamic> json) {

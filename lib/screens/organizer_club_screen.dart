@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../models/club.dart';
@@ -29,6 +30,7 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
   _ClubSection _section = _ClubSection.recruitment;
   String _category = 'Technology';
   String? _posterName;
+  PlatformFile? _posterFile;
 
   static const _categories = [
     'Technology',
@@ -108,6 +110,29 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
     ).showSnackBar(const SnackBar(content: Text('Recruitment draft saved.')));
   }
 
+  Future<void> _pickPoster() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty || !mounted) return;
+    final file = result.files.single;
+    if (file.bytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to read the selected poster file.'),
+          backgroundColor: AppColors.red,
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _posterFile = file;
+      _posterName = file.name;
+    });
+  }
+
   Future<void> _publishRecruitment() async {
     if (!_formKey.currentState!.validate()) return;
     try {
@@ -118,6 +143,8 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
           description: _descriptionController.text.trim(),
           advisor: _advisorController.text.trim(),
           capacity: int.parse(_capacityController.text),
+          posterBytes: _posterFile?.bytes,
+          posterFileName: _posterFile?.name,
         ),
       );
       if (!mounted) return;
@@ -378,8 +405,7 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
             title: 'Recruitment poster',
             child: InkWell(
               key: const Key('club-poster-upload'),
-              onTap: () =>
-                  setState(() => _posterName = 'club-recruitment-poster.jpg'),
+              onTap: _pickPoster,
               borderRadius: BorderRadius.circular(18),
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -393,6 +419,31 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
                 ),
                 child: Column(
                   children: [
+                    if (_posterFile?.bytes != null) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.memory(
+                          _posterFile!.bytes!,
+                          key: const Key('club-poster-preview'),
+                          height: 260,
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ] else if ((_club.posterUrl ?? '').isNotEmpty) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.network(
+                          _club.posterUrl!,
+                          height: 260,
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     Icon(
                       _posterName == null
                           ? Icons.cloud_upload_outlined
@@ -408,7 +459,7 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
                     ),
                     const SizedBox(height: 5),
                     const Text(
-                      'JPG or PNG · poster is optional',
+                      'JPG, PNG or WebP · poster is optional',
                       style: TextStyle(color: AppColors.muted, fontSize: 12),
                     ),
                   ],

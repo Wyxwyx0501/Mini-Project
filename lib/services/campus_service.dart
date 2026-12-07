@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
 import '../data/mock_data.dart';
@@ -41,6 +42,16 @@ class CampusServiceException implements Exception {
 
   @override
   String toString() => userMessage;
+}
+
+class ActivityPosterUploadException extends CampusServiceException {
+  const ActivityPosterUploadException(
+    super.userMessage, {
+    required this.activityId,
+    super.statusCode,
+  });
+
+  final String activityId;
 }
 
 abstract interface class CampusService {
@@ -88,6 +99,8 @@ abstract interface class CampusService {
   Future<ReviewRecord> rejectReview(String reviewId, String comment);
 
   Future<List<ClubRecruitment>> getClubs({String search});
+
+  Future<List<ClubRecruitment>> getMyClubs();
 
   Future<ClubRecruitment> applyToClub(String clubId, ClubPosition position);
 
@@ -245,18 +258,52 @@ class ApiCampusService implements CampusService {
 
   @override
   Future<OrganizerActivityRecord> createActivity(Activity activity) async {
-    final data = await _sendActivity('POST', '/api/activities', activity);
-    return _organizerRecordFromJson(_object(data));
+    final data = await _sendActivityDetails(
+      'POST',
+      '/api/activities',
+      activity,
+    );
+    var object = _object(data);
+    final activityId = _string(object['id'] ?? object['activityId']);
+    if (activityId.isEmpty) {
+      throw const CampusServiceException(
+        'The server created the activity but did not return its ID.',
+      );
+    }
+    if (activity.posterBytes != null) {
+      try {
+        final uploaded = await _uploadActivityPoster(activityId, activity);
+        if (uploaded != null) object = uploaded;
+      } on CampusServiceException catch (error) {
+        throw ActivityPosterUploadException(
+          'The activity was submitted, but the poster upload failed. ${error.userMessage}',
+          activityId: activityId,
+          statusCode: error.statusCode,
+        );
+      }
+    }
+    if (!object.containsKey('title')) {
+      return getOrganizerActivity(activityId);
+    }
+    return _organizerRecordFromJson(object);
   }
 
   @override
   Future<OrganizerActivityRecord> updateActivity(Activity activity) async {
-    final data = await _sendActivity(
+    final data = await _sendActivityDetails(
       'PUT',
       '/api/activities/${activity.id}',
       activity,
     );
-    return _organizerRecordFromJson(_object(data));
+    var object = _object(data);
+    if (activity.posterBytes != null) {
+      final uploaded = await _uploadActivityPoster(activity.id, activity);
+      if (uploaded != null) object = uploaded;
+    }
+    if (!object.containsKey('title')) {
+      return getOrganizerActivity(activity.id);
+    }
+    return _organizerRecordFromJson(object);
   }
 
   @override
@@ -346,6 +393,25 @@ class ApiCampusService implements CampusService {
   }
 
   @override
+  Future<List<ClubRecruitment>> getMyClubs() async {
+    final uri = ApiConfig.endpoint('/api/memberships/my').replace(
+      queryParameters: {'status': 'APPROVED', 'page': '1', 'pageSize': '20'},
+    );
+    final data = await _get(uri);
+    return _items(data).map((membership) {
+      final clubJson = _object(membership['club']);
+      final club = _clubFromJson(clubJson.isEmpty ? membership : clubJson);
+      final position = _nullableString(
+        membership['position'] ?? membership['myRequestedPosition'],
+      );
+      return club.copyWith(
+        applicationState: ClubApplicationState.joined,
+        requestedPosition: position == null ? null : _position(position),
+      );
+    }).toList();
+  }
+
+  @override
   Future<ClubRecruitment> applyToClub(
     String clubId,
     ClubPosition position,
@@ -378,14 +444,8 @@ class ApiCampusService implements CampusService {
         : object;
     final club = _clubFromJson(clubJson);
     final results = await Future.wait([
-      _get(
-        ApiConfig.endpoint('/api/clubs/my/members')
-            .replace(queryParameters: {'status': 'APPROVED'}),
-      ),
-      _get(
-        ApiConfig.endpoint('/api/clubs/my/members')
-            .replace(queryParameters: {'status': 'PENDING'}),
-      ),
+      _optionalClubMembers('APPROVED'),
+      _optionalClubMembers('PENDING'),
     ]);
     return OrganizerClubData(
       club: club,
@@ -410,9 +470,22 @@ class ApiCampusService implements CampusService {
       'category': club.category,
       'advisorName': club.advisor,
       'capacity': '${club.capacity}',
-      'hasPoster': 'false',
+      'hasPoster':
+          '${club.posterBytes != null || (club.posterUrl ?? '').isNotEmpty}',
     });
-    final streamed = await request.send().timeout(const Duration(seconds: 15));
+    if (club.posterBytes != null) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'poster',
+          club.posterBytes!,
+          filename: club.posterFileName ?? 'club-poster.jpg',
+          contentType: _posterMediaType(club.posterFileName),
+        ),
+      );
+    }
+    final streamed = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 15));
     final data = _data(await http.Response.fromStream(streamed));
     return _clubFromJson(_object(data));
   }
@@ -465,47 +538,61 @@ class ApiCampusService implements CampusService {
     });
   }
 
-  Future<dynamic> _sendActivity(
+  Future<dynamic> _sendActivityDetails(
     String method,
     String path,
     Activity activity,
   ) async {
-    final request = http.MultipartRequest(method, ApiConfig.endpoint(path));
+    final body = <String, dynamic>{
+      'title': activity.title,
+      'description': activity.description,
+      'category': activity.category,
+      'venueId': activity.venueId,
+      'coordinatorName': activity.coordinator,
+      'schedule': activity.schedule,
+      'startTime': _isoDateTime(activity.startTime ?? activity.time),
+      'endTime': _isoDateTime(activity.endTime ?? activity.time),
+      'registrationDeadline': _isoDateTime(
+        activity.registrationDeadline ?? activity.startTime ?? activity.time,
+      ),
+      'capacity': activity.capacity,
+    };
+    final uri = ApiConfig.endpoint(path);
+    return method == 'POST' ? _post(uri, body) : _put(uri, body);
+  }
+
+  Future<Map<String, dynamic>?> _uploadActivityPoster(
+    String activityId,
+    Activity activity,
+  ) async {
+    final request = http.MultipartRequest(
+      'POST',
+      ApiConfig.endpoint('/api/activities/$activityId/poster'),
+    );
     request.headers.addAll({
       'Accept': 'application/json',
       'Authorization': 'Bearer ${session.token}',
     });
-    request.fields.addAll({
-      'title': activity.title,
-      'location': activity.location,
-      'startTime': _backendDateTime(activity.startTime ?? activity.time),
-      'endTime': _backendDateTime(activity.endTime ?? activity.time),
-      'capacity': '${activity.capacity}',
-      'deadline': _backendDate(
-        activity.registrationDeadline ?? activity.startTime ?? activity.time,
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'poster',
+        activity.posterBytes!,
+        filename: activity.posterFileName ?? 'poster.jpg',
+        contentType: _posterMediaType(activity.posterFileName),
       ),
-      'hasPoster': '${activity.posterBytes != null}',
-    });
-    if (activity.posterBytes != null) {
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'poster',
-          activity.posterBytes!,
-          filename: activity.posterFileName ?? 'poster.jpg',
-        ),
-      );
-    }
+    );
     try {
-      final streamed = await request.send().timeout(
-        const Duration(seconds: 15),
-      );
-      final response = await http.Response.fromStream(streamed);
-      return _data(response);
+      final streamed = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 15));
+      final data = _data(await http.Response.fromStream(streamed));
+      final object = _object(data);
+      return object.isEmpty ? null : object;
     } on CampusServiceException {
       rethrow;
     } catch (_) {
       throw const CampusServiceException(
-        'Unable to reach the server. Check the API address and backend status.',
+        'The activity was saved, but the poster upload could not reach the server.',
       );
     }
   }
@@ -517,8 +604,22 @@ class ApiCampusService implements CampusService {
   Future<dynamic> _patch(Uri uri, Object body) => _send(
     () => _client.patch(uri, headers: _headers, body: jsonEncode(body)),
   );
+  Future<dynamic> _put(Uri uri, Object body) =>
+      _send(() => _client.put(uri, headers: _headers, body: jsonEncode(body)));
   Future<dynamic> _delete(Uri uri) =>
       _send(() => _client.delete(uri, headers: _headers));
+
+  Future<dynamic> _optionalClubMembers(String status) async {
+    try {
+      return await _get(
+        ApiConfig.endpoint('/api/clubs/my/members')
+            .replace(queryParameters: {'status': status}),
+      );
+    } on CampusServiceException catch (error) {
+      if (error.statusCode == 404) return const <dynamic>[];
+      rethrow;
+    }
+  }
 
   Future<dynamic> _send(Future<http.Response> Function() request) async {
     try {
@@ -808,6 +909,21 @@ class MockCampusService implements CampusService {
   }
 
   @override
+  Future<List<ClubRecruitment>> getMyClubs() async {
+    final joined = <ClubRecruitment>[
+      _clubs[1].copyWith(
+        applicationState: ClubApplicationState.joined,
+        requestedPosition: ClubPosition.member,
+      ),
+      _clubs[4].copyWith(
+        applicationState: ClubApplicationState.joined,
+        requestedPosition: ClubPosition.departmentManager,
+      ),
+    ];
+    return _delay(joined);
+  }
+
+  @override
   Future<ClubRecruitment> applyToClub(
     String clubId,
     ClubPosition position,
@@ -1056,6 +1172,9 @@ ClubRecruitment _clubFromJson(Map<String, dynamic> json) {
   final requested = _nullableString(
     json['myRequestedPosition'] ?? json['requestedPosition'],
   );
+  final recruitmentOpen =
+      json['isRecruiting'] ?? json['recruitmentOpen'] ?? json['isOpen'];
+  final recruitmentStatus = _string(json['recruitmentStatus']);
   return ClubRecruitment(
     id: _string(json['id'] ?? json['clubId'] ?? json['clubName']),
     name: _string(json['name'] ?? json['clubName'], fallback: 'Campus club'),
@@ -1071,13 +1190,22 @@ ClubRecruitment _clubFromJson(Map<String, dynamic> json) {
         _string(json['id'] ?? json['clubId'] ?? json['clubName']).hashCode
             .abs() %
         6,
-    applicationState: switch (application.toUpperCase()) {
-      'PENDING' => ClubApplicationState.pending,
-      'JOINED' || 'APPROVED' => ClubApplicationState.joined,
-      'FULL' => ClubApplicationState.full,
-      _ => ClubApplicationState.available,
-    },
     requestedPosition: requested == null ? null : _position(requested),
+    posterUrl: _normalizeAssetUrl(_nullableString(json['posterUrl'])),
+    applicationState:
+        recruitmentOpen == false ||
+            const {
+              'CLOSED',
+              'INACTIVE',
+              'NOT_ACCEPTING',
+            }.contains(recruitmentStatus.toUpperCase())
+        ? ClubApplicationState.closed
+        : switch (application.toUpperCase()) {
+            'PENDING' => ClubApplicationState.pending,
+            'JOINED' || 'APPROVED' => ClubApplicationState.joined,
+            'FULL' => ClubApplicationState.full,
+            _ => ClubApplicationState.available,
+          },
   );
 }
 
@@ -1160,16 +1288,21 @@ String _formatTime(String value) {
 
 String _two(int value) => value.toString().padLeft(2, '0');
 
-String _backendDateTime(String value) {
-  final parsed = DateTime.tryParse(value)?.toLocal();
+String _isoDateTime(String value) {
+  final parsed = DateTime.tryParse(value);
   if (parsed == null) return value;
-  return '${parsed.year}-${_two(parsed.month)}-${_two(parsed.day)}T${_two(parsed.hour)}:${_two(parsed.minute)}';
+  String two(int number) => number.toString().padLeft(2, '0');
+  return '${parsed.year}-${two(parsed.month)}-${two(parsed.day)}T'
+      '${two(parsed.hour)}:${two(parsed.minute)}:${two(parsed.second)}';
 }
 
-String _backendDate(String value) {
-  final parsed = DateTime.tryParse(value)?.toLocal();
-  if (parsed == null) return value.split('T').first;
-  return '${parsed.year}-${_two(parsed.month)}-${_two(parsed.day)}';
+MediaType _posterMediaType(String? fileName) {
+  final extension = (fileName ?? '').split('.').last.toLowerCase();
+  return switch (extension) {
+    'png' => MediaType('image', 'png'),
+    'webp' => MediaType('image', 'webp'),
+    _ => MediaType('image', 'jpeg'),
+  };
 }
 
 String? _normalizeAssetUrl(String? value) {

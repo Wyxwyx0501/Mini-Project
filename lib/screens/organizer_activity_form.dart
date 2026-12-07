@@ -243,7 +243,7 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
   Future<void> _pickPoster() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png'],
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
       withData: true,
     );
     if (result == null || result.files.isEmpty || !mounted) return;
@@ -517,6 +517,34 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
                       ),
                       child: Column(
                         children: [
+                          if (_posterFile?.bytes != null) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.memory(
+                                _posterFile!.bytes!,
+                                key: const Key('activity-poster-preview'),
+                                height: 260,
+                                width: double.infinity,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ] else if (_editing &&
+                              (widget.initialActivity?.posterUrl ?? '')
+                                  .isNotEmpty) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.network(
+                                widget.initialActivity!.posterUrl!,
+                                height: 260,
+                                width: double.infinity,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                           Icon(
                             _posterName == null
                                 ? Icons.cloud_upload_outlined
@@ -535,7 +563,7 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
                           ),
                           const SizedBox(height: 5),
                           const Text(
-                            'JPG or PNG · poster is optional',
+                            'JPG, PNG or WebP · poster is optional',
                             style: TextStyle(
                               color: AppColors.muted,
                               fontSize: 12,
