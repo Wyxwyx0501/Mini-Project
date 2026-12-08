@@ -164,31 +164,63 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
     }
   }
 
-  Future<void> _pickDateTime(
-    TextEditingController controller,
-    void Function(DateTime value) onSelected,
-  ) async {
+  Future<DateTime?> _chooseDateTime({DateTime? initialValue}) async {
+    final initial = initialValue ?? DateTime(2026, 12, 2, 14);
     final date = await showDatePicker(
       context: context,
-      initialDate: DateTime(2026, 12, 2),
+      initialDate: initial,
       firstDate: DateTime(2026, 1, 1),
       lastDate: DateTime(2028, 12, 31),
     );
-    if (date == null || !mounted) return;
+    if (date == null || !mounted) return null;
     final time = await showTimePicker(
       context: context,
-      initialTime: const TimeOfDay(hour: 14, minute: 0),
+      initialTime: TimeOfDay.fromDateTime(initial),
     );
-    if (time == null || !mounted) return;
-    final value = DateTime(
-      date.year,
-      date.month,
-      date.day,
-      time.hour,
-      time.minute,
+    if (time == null || !mounted) return null;
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  }
+
+  Future<void> _pickStartTime() async {
+    final value = await _chooseDateTime(initialValue: _startAt);
+    if (value == null || !mounted) return;
+    final invalidatesEnd = _endAt != null && !_endAt!.isAfter(value);
+    setState(() {
+      _startAt = value;
+      _startController.text = _displayDateTime(value);
+      if (invalidatesEnd) {
+        _endAt = null;
+        _endController.clear();
+      }
+    });
+    if (invalidatesEnd) {
+      _showTimeError('Please choose an end time after the start time.');
+    }
+  }
+
+  Future<void> _pickEndTime() async {
+    if (_startAt == null) {
+      _showTimeError('Please choose the start time first.');
+      return;
+    }
+    final value = await _chooseDateTime(
+      initialValue: _endAt ?? _startAt!.add(const Duration(hours: 1)),
     );
-    onSelected(value);
-    controller.text = _displayDateTime(value);
+    if (value == null || !mounted) return;
+    if (!value.isAfter(_startAt!)) {
+      _showTimeError('End time must be after the start time.');
+      return;
+    }
+    setState(() {
+      _endAt = value;
+      _endController.text = _displayDateTime(value);
+    });
+  }
+
+  void _showTimeError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: AppColors.red),
+    );
   }
 
   Future<void> _pickDeadline() async {
@@ -235,11 +267,6 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
     'Dec',
   ][month - 1];
 
-  void _saveDraft() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Draft saved.')));
-  }
-
   Future<void> _pickPoster() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -265,6 +292,10 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
+    if (_startAt == null || _endAt == null || !_endAt!.isAfter(_startAt!)) {
+      _showTimeError('End time must be after the start time.');
+      return;
+    }
     final current = widget.initialActivity;
     final activity = Activity(
       id: current?.id ?? 'activity-${DateTime.now().millisecondsSinceEpoch}',
@@ -436,22 +467,18 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
                   child: Column(
                     children: [
                       _DateTimeField(
+                        fieldKey: const Key('activity-start-time-field'),
                         controller: _startController,
                         label: 'Start time',
-                        onPressed: () => _pickDateTime(
-                          _startController,
-                          (value) => _startAt = value,
-                        ),
+                        onPressed: _pickStartTime,
                         validator: _required,
                       ),
                       const SizedBox(height: 16),
                       _DateTimeField(
+                        fieldKey: const Key('activity-end-time-field'),
                         controller: _endController,
                         label: 'End time',
-                        onPressed: () => _pickDateTime(
-                          _endController,
-                          (value) => _endAt = value,
-                        ),
+                        onPressed: _pickEndTime,
                         validator: _required,
                       ),
                       const SizedBox(height: 16),
@@ -459,6 +486,9 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
                         builder: (context, constraints) {
                           final stacked = constraints.maxWidth < 660;
                           final deadline = _DateTimeField(
+                            fieldKey: const Key(
+                              'activity-registration-deadline-field',
+                            ),
                             controller: _deadlineController,
                             label: 'Registration deadline',
                             onPressed: _pickDeadline,
@@ -580,12 +610,6 @@ class _OrganizerActivityFormViewState extends State<OrganizerActivityFormView> {
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    OutlinedButton.icon(
-                      key: const Key('save-draft-button'),
-                      onPressed: _saveDraft,
-                      icon: const Icon(Icons.save_outlined),
-                      label: const Text('Save draft'),
-                    ),
                     FilledButton.icon(
                       key: const Key('submit-activity-button'),
                       onPressed: _submit,
@@ -642,12 +666,14 @@ class OrganizerActivityEditScreen extends StatelessWidget {
 
 class _DateTimeField extends StatelessWidget {
   const _DateTimeField({
+    required this.fieldKey,
     required this.controller,
     required this.label,
     required this.onPressed,
     required this.validator,
   });
 
+  final Key fieldKey;
   final TextEditingController controller;
   final String label;
   final VoidCallback onPressed;
@@ -656,6 +682,7 @@ class _DateTimeField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TextFormField(
+      key: fieldKey,
       controller: controller,
       readOnly: true,
       onTap: onPressed,

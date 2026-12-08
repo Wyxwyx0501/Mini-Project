@@ -220,26 +220,32 @@ class _OrganizerActivityCard extends StatelessWidget {
                     const Spacer(),
                     Row(
                       children: [
-                        if (record.status == ActivityReviewStatus.approved)
-                          Text(
-                            '${activity.participants}/${activity.capacity} registered',
-                            style: const TextStyle(
-                              color: AppColors.ink,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          )
-                        else
-                          Text(
-                            record.status == ActivityReviewStatus.rejected
+                        Expanded(
+                          child: Text(
+                            record.status == ActivityReviewStatus.approved
+                                ? '${activity.participants}/${activity.capacity} registered'
+                                : record.status == ActivityReviewStatus.rejected
                                 ? 'Reviewer feedback available'
                                 : 'Waiting for reviewer decision',
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color:
+                                  record.status == ActivityReviewStatus.approved
+                                  ? AppColors.ink
+                                  : AppColors.muted,
+                              fontSize:
+                                  record.status == ActivityReviewStatus.approved
+                                  ? null
+                                  : 12,
+                              fontWeight:
+                                  record.status == ActivityReviewStatus.approved
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
                             ),
                           ),
-                        const Spacer(),
+                        ),
+                        const SizedBox(width: 8),
                         const Icon(
                           Icons.arrow_forward_rounded,
                           color: AppColors.blue,

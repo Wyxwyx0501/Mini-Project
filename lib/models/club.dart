@@ -49,6 +49,17 @@ class ClubRecruitment {
   final Uint8List? posterBytes;
   final String? posterFileName;
 
+  String get displayName {
+    final words = name.trim().split(RegExp(r'[_\s]+'));
+    return words
+        .where((word) => word.isNotEmpty)
+        .map(
+          (word) =>
+              '${word[0].toUpperCase()}${word.substring(1).toLowerCase()}',
+        )
+        .join(' ');
+  }
+
   ClubRecruitment copyWith({
     String? name,
     String? category,

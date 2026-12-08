@@ -18,7 +18,6 @@ class OrganizerClubScreen extends StatefulWidget {
 
 class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
   late final TextEditingController _descriptionController;
   late final TextEditingController _advisorController;
   late final TextEditingController _capacityController;
@@ -55,7 +54,6 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
       capacity: 0,
       paletteIndex: 0,
     );
-    _nameController = TextEditingController();
     _descriptionController = TextEditingController();
     _advisorController = TextEditingController();
     _capacityController = TextEditingController();
@@ -73,7 +71,6 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
         _members = data.members;
         _requests = data.requests;
         _category = data.club.category;
-        _nameController.text = data.club.name;
         _descriptionController.text = data.club.description;
         _advisorController.text = data.club.advisor;
         _capacityController.text = '${data.club.capacity}';
@@ -91,7 +88,6 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
 
   @override
   void dispose() {
-    _nameController.dispose();
     _descriptionController.dispose();
     _advisorController.dispose();
     _capacityController.dispose();
@@ -102,12 +98,6 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
     return value == null || value.trim().isEmpty
         ? 'This field is required.'
         : null;
-  }
-
-  void _saveDraft() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Recruitment draft saved.')));
   }
 
   Future<void> _pickPoster() async {
@@ -138,7 +128,6 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
     try {
       final updated = await widget.service.updateClubRecruitment(
         _club.copyWith(
-          name: _nameController.text.trim(),
           category: _category,
           description: _descriptionController.text.trim(),
           advisor: _advisorController.text.trim(),
@@ -316,14 +305,21 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
             title: 'Club information',
             child: Column(
               children: [
-                TextFormField(
-                  key: const Key('club-name-field'),
-                  controller: _nameController,
+                InputDecorator(
+                  key: const Key('club-name-display'),
                   decoration: const InputDecoration(
                     labelText: 'Club name',
                     prefixIcon: Icon(Icons.groups_2_outlined),
+                    helperText:
+                        'The club name is managed by the administrator.',
                   ),
-                  validator: _required,
+                  child: Text(
+                    _club.displayName,
+                    style: const TextStyle(
+                      color: AppColors.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -473,12 +469,6 @@ class _OrganizerClubScreenState extends State<OrganizerClubScreen> {
             spacing: 12,
             runSpacing: 12,
             children: [
-              OutlinedButton.icon(
-                key: const Key('save-club-draft-button'),
-                onPressed: _saveDraft,
-                icon: const Icon(Icons.save_outlined),
-                label: const Text('Save draft'),
-              ),
               FilledButton.icon(
                 key: const Key('publish-club-recruitment-button'),
                 onPressed: _publishRecruitment,

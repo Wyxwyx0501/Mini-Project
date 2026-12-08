@@ -272,6 +272,13 @@ void main() {
                     'status': 'APPROVED',
                     'registrationState': 'UNAVAILABLE',
                   },
+                  {
+                    ..._activity(state: 'UNAVAILABLE'),
+                    'id': 'activity-cancelled',
+                    'title': 'Withdrawn activity',
+                    'status': 'CANCELLED',
+                    'registrationState': 'UNAVAILABLE',
+                  },
                 ],
               },
             }),
@@ -302,7 +309,9 @@ void main() {
       final service = ApiCampusService(session: _session, client: client);
 
       final activities = await service.getOrganizerActivities();
+      expect(activities, hasLength(1));
       expect(activities.single.status.name, 'approved');
+      expect(activities.single.activity.id, 'activity-001');
       final participants = await service.getActivityParticipants(
         'activity-001',
       );
@@ -310,6 +319,24 @@ void main() {
       expect(participants.single.studentId, '2026001001');
     },
   );
+
+  test('organizer withdrawal uses the activity DELETE endpoint', () async {
+    final client = MockClient((request) async {
+      expect(request.headers['Authorization'], 'Bearer campus-token');
+      expect(request.method, 'DELETE');
+      expect(request.url.path, '/api/activities/activity-pending');
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': {'id': 'activity-pending', 'status': 'CANCELLED'},
+        }),
+        200,
+      );
+    });
+    final service = ApiCampusService(session: _session, client: client);
+
+    await service.cancelActivity('activity-pending');
+  });
 
   test(
     'club APIs use membership paths and include the selected position',
@@ -427,6 +454,49 @@ void main() {
       expect(member.position, ClubPosition.departmentManager);
       expect(paths, contains('POST /api/memberships'));
       expect(paths, contains('GET /api/memberships/my'));
+    },
+  );
+
+  test(
+    'club recruitment update keeps the backend club name read-only',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/api/clubs/my/recruitment');
+        expect(request.method, 'PUT');
+        expect(request.headers['Authorization'], 'Bearer campus-token');
+        expect(request.body, isNot(contains('name="clubName"')));
+        expect(request.body, contains('name="description"'));
+        expect(request.body, contains('name="advisorName"'));
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'id': 'club-001',
+              'clubName': 'Design Society',
+              'category': 'Arts',
+              'description': 'Updated recruitment information.',
+              'advisorName': 'Professor Lee',
+              'capacity': 50,
+              'memberCount': 12,
+            },
+          }),
+          200,
+        );
+      });
+      final service = ApiCampusService(session: _session, client: client);
+      final updated = await service.updateClubRecruitment(
+        const ClubRecruitment(
+          id: 'club-001',
+          name: 'A client-side name that must not be submitted',
+          category: 'Arts',
+          description: 'Updated recruitment information.',
+          advisor: 'Professor Lee',
+          members: 12,
+          capacity: 50,
+          paletteIndex: 0,
+        ),
+      );
+      expect(updated.name, 'Design Society');
     },
   );
 

@@ -148,6 +148,8 @@ void main() {
     await tester.tap(find.text('My Club'));
     await tester.pumpAndSettle();
     expect(find.text('My club'), findsOneWidget);
+    expect(find.byKey(const Key('club-name-display')), findsOneWidget);
+    expect(find.byKey(const Key('club-name-field')), findsNothing);
     expect(find.byKey(const Key('club-description-field')), findsOneWidget);
     expect(find.text('Location'), findsNothing);
 
@@ -161,39 +163,6 @@ void main() {
 
     expect(find.text('Member management (2)'), findsOneWidget);
     expect(find.text('Mia Sun'), findsOneWidget);
-  });
-
-  testWidgets('non-admin profile can report an account issue', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1280, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomeShell(
-          session: const AuthSession(
-            userId: 'reviewer-test',
-            username: 'reviewer',
-            role: UserRole.reviewer,
-          ),
-          onSignOut: () async {},
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('Profile'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('report-account-issue-button')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('account-issue-description-field')),
-      'My approval history is not loading.',
-    );
-    await tester.tap(find.byKey(const Key('submit-account-issue-button')));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.text('Your account issue was reported to the administrator.'),
-      findsOneWidget,
-    );
   });
 
   testWidgets('rejected organizer activity shows feedback and modification', (
@@ -228,6 +197,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Modify activity'), findsOneWidget);
     expect(find.byKey(const Key('activity-title-field')), findsOneWidget);
+  });
+
+  testWidgets('pending organizer activity only allows withdrawal', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          session: const AuthSession(
+            userId: 'organizer-test',
+            username: 'organizer',
+            role: UserRole.organizer,
+          ),
+          onSignOut: () async {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('My Activities'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pending (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Green Campus Action Lab'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Withdraw application'), findsOneWidget);
+    expect(find.byKey(const Key('cancel-activity-button')), findsOneWidget);
+    expect(find.text('Modify activity'), findsNothing);
+    expect(find.byKey(const Key('modify-activity-button')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('cancel-activity-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-cancel-activity-button')));
+    await tester.pump();
+    expect(find.text('Withdrawing...'), findsOneWidget);
+    final withdrawButton = tester.widget<OutlinedButton>(
+      find.byKey(const Key('cancel-activity-button')),
+    );
+    expect(withdrawButton.onPressed, isNull);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Green Campus Action Lab'), findsNothing);
+    expect(find.text('Pending (1)'), findsOneWidget);
   });
 
   testWidgets('reviewer can approve clear venues and must explain rejection', (
@@ -340,4 +353,126 @@ void main() {
     expect(find.text('New Student'), findsOneWidget);
     expect(find.text('@new.student'), findsOneWidget);
   });
+
+  testWidgets('administrator cannot create two organizers for one club', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShell(
+          session: const AuthSession(
+            userId: 'admin-001',
+            username: 'administrator',
+            role: UserRole.administrator,
+          ),
+          onSignOut: () async {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-account-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('admin-username-field')),
+      'duplicate.organizer',
+    );
+    await tester.enterText(
+      find.byKey(const Key('admin-display-name-field')),
+      'Duplicate Organizer',
+    );
+    await tester.enterText(
+      find.byKey(const Key('admin-password-field')),
+      'temporary123',
+    );
+    await tester.tap(find.byKey(const Key('admin-role-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Organizer').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('admin-club-name-field')),
+      '  design society  ',
+    );
+    await tester.tap(find.byKey(const Key('save-account-button')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('This club already has an organizer account.'),
+      findsOneWidget,
+    );
+    expect(find.text('@duplicate.organizer'), findsNothing);
+  });
+
+  testWidgets(
+    'new organizer requires confirmation and existing club is locked',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeShell(
+            session: const AuthSession(
+              userId: 'admin-001',
+              username: 'administrator',
+              role: UserRole.administrator,
+            ),
+            onSignOut: () async {},
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Accounts'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('create-account-button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('admin-username-field')),
+        'art.club',
+      );
+      await tester.enterText(
+        find.byKey(const Key('admin-display-name-field')),
+        'Art Club Organizer',
+      );
+      await tester.enterText(
+        find.byKey(const Key('admin-password-field')),
+        'temporary123',
+      );
+      await tester.tap(find.byKey(const Key('admin-role-field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Organizer').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('admin-club-name-field')),
+        'Art Club',
+      );
+      await tester.tap(find.byKey(const Key('save-account-button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Create this organizer account and a new club?'),
+        findsOneWidget,
+      );
+      expect(find.text('@art.club'), findsNothing);
+      await tester.tap(find.byKey(const Key('confirm-account-action-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('@art.club'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('edit-account-organizer-001')));
+      await tester.pumpAndSettle();
+      final roleField = tester.widget<DropdownButtonFormField<UserRole>>(
+        find.byKey(const Key('admin-role-field')),
+      );
+      final clubEditable = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key('admin-club-name-field')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(roleField.onChanged, isNull);
+      expect(clubEditable.readOnly, isTrue);
+    },
+  );
 }

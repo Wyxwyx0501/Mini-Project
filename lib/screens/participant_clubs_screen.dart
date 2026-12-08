@@ -87,6 +87,7 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
     if (query.isEmpty) return source;
     return source.where((club) {
       return club.name.toLowerCase().contains(query) ||
+          club.displayName.toLowerCase().contains(query) ||
           club.category.toLowerCase().contains(query) ||
           club.advisor.toLowerCase().contains(query);
     }).toList();
@@ -121,7 +122,7 @@ class _ParticipantClubsScreenState extends State<ParticipantClubsScreen> {
   Future<void> _applyToClub(ClubRecruitment club) async {
     final position = await showDialog<ClubPosition>(
       context: context,
-      builder: (_) => _PositionDialog(clubName: club.name),
+      builder: (_) => _PositionDialog(clubName: club.displayName),
     );
     if (position == null || !mounted) return;
     try {
@@ -301,7 +302,7 @@ class _ClubCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      club.name,
+                      club.displayName,
                       style: const TextStyle(
                         color: AppColors.ink,
                         fontSize: 22,
@@ -443,7 +444,7 @@ class _ClubPoster extends StatelessWidget {
               ),
               const SizedBox(height: 7),
               Text(
-                club.name,
+                club.displayName,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -543,7 +544,10 @@ class _ClubDetailsDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(club.name, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              club.displayName,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 12),
             _DetailLine(icon: Icons.category_outlined, text: club.category),
             _DetailLine(

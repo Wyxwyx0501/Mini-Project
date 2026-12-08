@@ -98,4 +98,48 @@ void main() {
     await service.deleteUser(created.id);
     expect(requests, hasLength(4));
   });
+
+  test('duplicate organizer club error is shown from the backend', () async {
+    final service = ApiAdminService(
+      session: const AuthSession(
+        userId: 'admin-001',
+        username: 'administrator',
+        role: UserRole.administrator,
+        token: 'admin-token',
+      ),
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/admin/users');
+        return http.Response(
+          jsonEncode({
+            'success': false,
+            'error': {
+              'code': 'CLUB_NAME_EXISTS',
+              'message': 'This club already has an organizer account.',
+            },
+          }),
+          409,
+        );
+      }),
+    );
+
+    expect(
+      () => service.createUser(
+        const AdminUserInput(
+          username: 'duplicate.club',
+          displayName: 'Duplicate Club Organizer',
+          password: 'temporary123',
+          role: UserRole.organizer,
+          clubName: 'Design Society',
+        ),
+      ),
+      throwsA(
+        isA<AdminServiceException>().having(
+          (error) => error.userMessage,
+          'message',
+          'This club already has an organizer account.',
+        ),
+      ),
+    );
+  });
 }

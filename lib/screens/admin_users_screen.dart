@@ -92,12 +92,39 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         user.username == widget.session.username;
   }
 
+  bool _clubHasAnotherOrganizer(String? clubName, {String? exceptUserId}) {
+    final normalized = clubName?.trim().toLowerCase() ?? '';
+    if (normalized.isEmpty) return false;
+    return _users.any(
+      (user) =>
+          user.id != exceptUserId &&
+          user.role == UserRole.organizer &&
+          user.clubName?.trim().toLowerCase() == normalized,
+    );
+  }
+
   Future<void> _createUser() async {
     final input = await showDialog<AdminUserInput>(
       context: context,
       builder: (_) => const _AccountEditorDialog(),
     );
     if (input == null || !mounted) return;
+    if (input.role == UserRole.organizer) {
+      if (_clubHasAnotherOrganizer(input.clubName)) {
+        _showMessage(
+          'This club already has an organizer account.',
+          isError: true,
+        );
+        return;
+      }
+      final confirmed = await _confirm(
+        title: 'Create organizer and club?',
+        message: 'Create this organizer account and a new club?',
+        confirmLabel: 'Confirm',
+        destructive: false,
+      );
+      if (!confirmed || !mounted) return;
+    }
     try {
       final created = await _service.createUser(input);
       if (!mounted) return;
@@ -114,6 +141,33 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       builder: (_) => _AccountEditorDialog(account: user),
     );
     if (input == null || !mounted) return;
+    if (user.role == UserRole.organizer &&
+        (input.role != UserRole.organizer ||
+            input.clubName?.trim() != user.clubName?.trim())) {
+      _showMessage(
+        "The organizer's club assignment cannot be changed here.",
+        isError: true,
+      );
+      return;
+    }
+    final becomingOrganizer =
+        user.role != UserRole.organizer && input.role == UserRole.organizer;
+    if (becomingOrganizer) {
+      if (_clubHasAnotherOrganizer(input.clubName, exceptUserId: user.id)) {
+        _showMessage(
+          'This club already has an organizer account.',
+          isError: true,
+        );
+        return;
+      }
+      final confirmed = await _confirm(
+        title: 'Change account role?',
+        message: 'Change this account to Organizer and create a new club?',
+        confirmLabel: 'Confirm',
+        destructive: false,
+      );
+      if (!confirmed || !mounted) return;
+    }
     setState(() => _busyUserId = user.id);
     try {
       final updated = await _service.updateUser(user.id, input);
@@ -208,6 +262,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 child: const Text('Cancel'),
               ),
               FilledButton(
+                key: const Key('confirm-account-action-button'),
                 onPressed: () => Navigator.of(dialogContext).pop(true),
                 style: destructive
                     ? FilledButton.styleFrom(backgroundColor: AppColors.red)
@@ -582,6 +637,7 @@ class _AccountTable extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
+                                  key: Key('edit-account-${user.id}'),
                                   tooltip: 'Edit account',
                                   onPressed: () => onEdit(user),
                                   icon: const Icon(Icons.edit_outlined),
@@ -719,6 +775,8 @@ class _AccountEditorDialogState extends State<_AccountEditorDialog> {
   late UserRole _role;
 
   bool get _editing => widget.account != null;
+  bool get _organizerAssignmentLocked =>
+      widget.account?.role == UserRole.organizer;
 
   @override
   void initState() {
@@ -816,6 +874,7 @@ class _AccountEditorDialogState extends State<_AccountEditorDialog> {
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<UserRole>(
+                  key: const Key('admin-role-field'),
                   initialValue: _role,
                   decoration: const InputDecoration(
                     labelText: 'Role',
@@ -829,13 +888,16 @@ class _AccountEditorDialogState extends State<_AccountEditorDialog> {
                         ),
                       )
                       .toList(),
-                  onChanged: (value) => setState(() => _role = value!),
+                  onChanged: _organizerAssignmentLocked
+                      ? null
+                      : (value) => setState(() => _role = value!),
                 ),
                 if (_role == UserRole.organizer) ...[
                   const SizedBox(height: 14),
                   TextFormField(
                     key: const Key('admin-club-name-field'),
                     controller: _clubNameController,
+                    readOnly: _organizerAssignmentLocked,
                     decoration: const InputDecoration(
                       labelText: 'Club name',
                       prefixIcon: Icon(Icons.groups_2_outlined),

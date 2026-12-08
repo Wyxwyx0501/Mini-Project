@@ -305,6 +305,17 @@ class MockAdminService implements AdminService {
     if (_users.any((user) => user.username == input.username)) {
       throw const AdminServiceException('This username is already in use.');
     }
+    if (input.role == UserRole.organizer &&
+        _users.any(
+          (user) =>
+              user.role == UserRole.organizer &&
+              user.clubName?.trim().toLowerCase() ==
+                  input.clubName?.trim().toLowerCase(),
+        )) {
+      throw const AdminServiceException(
+        'This club already has an organizer account.',
+      );
+    }
     final account = AdminUserAccount(
       id: 'mock-${DateTime.now().millisecondsSinceEpoch}',
       username: input.username,
@@ -331,6 +342,25 @@ class MockAdminService implements AdminService {
       throw const AdminServiceException('The account could not be found.');
     }
     final current = _users[index];
+    if (current.role == UserRole.organizer &&
+        (input.role != UserRole.organizer ||
+            input.clubName?.trim() != current.clubName?.trim())) {
+      throw const AdminServiceException(
+        "The organizer's club assignment cannot be changed here.",
+      );
+    }
+    if (input.role == UserRole.organizer &&
+        _users.any(
+          (user) =>
+              user.id != userId &&
+              user.role == UserRole.organizer &&
+              user.clubName?.trim().toLowerCase() ==
+                  input.clubName?.trim().toLowerCase(),
+        )) {
+      throw const AdminServiceException(
+        'This club already has an organizer account.',
+      );
+    }
     final updated = AdminUserAccount(
       id: current.id,
       username: input.username,

@@ -36,6 +36,7 @@ class _OrganizerActivityDetailScreenState
   final _scrollController = ScrollController();
   final _participantsKey = GlobalKey();
   late OrganizerActivityRecord _record;
+  bool _withdrawing = false;
 
   @override
   void initState() {
@@ -51,6 +52,7 @@ class _OrganizerActivityDetailScreenState
   }
 
   bool get _approved => _record.status == ActivityReviewStatus.approved;
+  bool get _pending => _record.status == ActivityReviewStatus.pending;
 
   Future<void> _loadParticipants() async {
     try {
@@ -106,6 +108,7 @@ class _OrganizerActivityDetailScreenState
   }
 
   Future<void> _cancelApplication() async {
+    if (_withdrawing) return;
     final confirmed =
         await showDialog<bool>(
           context: context,
@@ -130,16 +133,19 @@ class _OrganizerActivityDetailScreenState
         ) ??
         false;
     if (!confirmed || !mounted) return;
+    setState(() => _withdrawing = true);
     try {
       await widget.service.cancelActivity(_record.activity.id);
       if (!mounted) return;
       widget.onActivityCancelled(_record.activity.id);
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Activity application withdrawn.')),
       );
     } on CampusServiceException catch (error) {
       if (!mounted) return;
+      setState(() => _withdrawing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(error.userMessage),
@@ -223,45 +229,58 @@ class _OrganizerActivityDetailScreenState
                         borderRadius: BorderRadius.circular(12),
                         child: OutlinedButton.icon(
                           key: const Key('cancel-activity-button'),
-                          onPressed: _cancelApplication,
+                          onPressed: _withdrawing ? null : _cancelApplication,
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(190, 52),
                             foregroundColor: AppColors.red,
                             backgroundColor: Colors.white,
                           ),
-                          icon: const Icon(Icons.cancel_outlined),
-                          label: const Text('Withdraw application'),
+                          icon: _withdrawing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.cancel_outlined),
+                          label: Text(
+                            _withdrawing
+                                ? 'Withdrawing...'
+                                : 'Withdraw application',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
                     ],
-                    Material(
-                      elevation: 12,
-                      borderRadius: BorderRadius.circular(12),
-                      shadowColor: const Color(0x3D081F3B),
-                      child: FilledButton.icon(
-                        key: Key(
-                          _approved
-                              ? 'view-participants-button'
-                              : 'modify-activity-button',
-                        ),
-                        onPressed: _handlePrimaryAction,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(190, 52),
-                          backgroundColor: _approved
-                              ? AppColors.blue
-                              : AppColors.red,
-                        ),
-                        icon: Icon(
-                          _approved
-                              ? Icons.groups_outlined
-                              : Icons.edit_outlined,
-                        ),
-                        label: Text(
-                          _approved ? 'View participants' : 'Modify activity',
+                    if (!_pending)
+                      Material(
+                        elevation: 12,
+                        borderRadius: BorderRadius.circular(12),
+                        shadowColor: const Color(0x3D081F3B),
+                        child: FilledButton.icon(
+                          key: Key(
+                            _approved
+                                ? 'view-participants-button'
+                                : 'modify-activity-button',
+                          ),
+                          onPressed: _handlePrimaryAction,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(190, 52),
+                            backgroundColor: _approved
+                                ? AppColors.blue
+                                : AppColors.red,
+                          ),
+                          icon: Icon(
+                            _approved
+                                ? Icons.groups_outlined
+                                : Icons.edit_outlined,
+                          ),
+                          label: Text(
+                            _approved ? 'View participants' : 'Modify activity',
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),

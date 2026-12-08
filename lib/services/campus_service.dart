@@ -119,11 +119,6 @@ abstract interface class CampusService {
 
   Future<void> removeClubMember(String membershipId);
 
-  Future<void> reportAccountIssue({
-    required String category,
-    required String description,
-  });
-
   void close();
 }
 
@@ -245,7 +240,10 @@ class ApiCampusService implements CampusService {
     final uri = ApiConfig.endpoint('/api/activities/my')
         .replace(queryParameters: {'page': '1', 'pageSize': '100'});
     final data = await _get(uri);
-    return _items(data).map(_organizerRecordFromJson).toList();
+    return _items(data)
+        .where((item) => !_isCancelledOrganizerActivity(item))
+        .map(_organizerRecordFromJson)
+        .toList();
   }
 
   @override
@@ -465,7 +463,6 @@ class ApiCampusService implements CampusService {
       'Authorization': 'Bearer ${session.token}',
     });
     request.fields.addAll({
-      'clubName': club.name,
       'description': club.description,
       'category': club.category,
       'advisorName': club.advisor,
@@ -525,17 +522,6 @@ class ApiCampusService implements CampusService {
   @override
   Future<void> removeClubMember(String membershipId) async {
     await _delete(ApiConfig.endpoint('/api/clubs/my/members/$membershipId'));
-  }
-
-  @override
-  Future<void> reportAccountIssue({
-    required String category,
-    required String description,
-  }) async {
-    await _post(ApiConfig.endpoint('/api/account-issues'), {
-      'category': category,
-      'description': description,
-    });
   }
 
   Future<dynamic> _sendActivityDetails(
@@ -1000,12 +986,6 @@ class MockCampusService implements CampusService {
   }
 
   @override
-  Future<void> reportAccountIssue({
-    required String category,
-    required String description,
-  }) => _delay(null);
-
-  @override
   void close() {}
 }
 
@@ -1132,6 +1112,14 @@ OrganizerActivityRecord _organizerRecordFromJson(Map<String, dynamic> json) {
       json['reviewerComment'] ?? activityJson['reviewerComment'],
     ),
   );
+}
+
+bool _isCancelledOrganizerActivity(Map<String, dynamic> json) {
+  final activityJson = json.containsKey('activity')
+      ? _object(json['activity'])
+      : json;
+  final status = _string(json['status'] ?? activityJson['status']);
+  return status.toUpperCase() == 'CANCELLED';
 }
 
 ReviewRecord _reviewFromJson(Map<String, dynamic> json) {
